@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+# noqa: EXE001
+"""
+trtllm_client.py
+
+Interactive TRT-LLM test harness.
+"""
+
+import argparse
+import json
+import unicodedata
+from pathlib import Path
+
+import requests
+
+from commands import Command, CommandParser, LiteralInput, SlashCommandParser
+from config import Config
+from conversation import Conversation
+from renderer import render_response
+
+from client import TRTLLMClient
+
+
+def handle_command(client: TRTLLMClient, command: Command):
+    if command.action == "status":
+        result = client.control("GET", "/status")
+    elif command.action == "user_template":
+        result = client.control("PUT", "/preferences/template", json={"template": command.argument})
+    elif command.action == "admin_template":
+        result = client.control("PUT", "/template", json={"template": command.argument})
+    elif command.action == "admin_log_level":
+        result = client.control("PUT", "/log-level", json={"level": command.argument})
+    else:
+        raise ValueError("Unsupported command.")
+    return result
+
+
+def process_command(client: TRTLLMClient, command: Command, text: str) -> None:
+    try:
+        result = handle_command(client, command)
+    except (requests.RequestException, ValueError):
+        try:
+            client.control("POST", "/commands", json={"command": text, "outcome": "error"})
+        except requests.RequestException as record_error:
+            raise RuntimeError("Command failed and its history could not be recorded.") from record_error
+        raise
+    try:
+        client.control("POST", "/commands", json={"command": text, "outcome": "success"})
+    except requests.RequestException as error:
+        raise RuntimeError("Command completed, but its history could not be recorded.") from error
+    print(json.dumps(result, indent=2))
+
+
+def banner(cfg):
+
+    print()
+    print("TRT-LLM Developer Test Harness")
+    print()
+
+    print(f"Model       : {cfg.model}")
+    print(f"Temperature : {cfg.temperature}")
+    print(f"Max Tokens  : {cfg.max_tokens}")
+    print(f"Thinking    : {cfg.thinking}")
+    print()
+
+    print("Type 'quit' to exit.")
+    print("Commands: //status, //template NAME, //admin template NAME, //admin log-level LEVEL")
+    print()
+
+
+def sanitize_input(text: str) -> str:
+    """
+    Remove control characters and normalize whitespace in user input.
+    
+    Args:
+        text: Raw user input string
+        
+    Returns:
+        Cleaned input safe for LLM processing
+    """
+    # Remove control characters (categories Cc, Cf)
+    text = "".join(
+        c for c in text
+        if unicodedata.category(c) not in ("Cc", "Cf")
+    )
+    
+    # Normalize whitespace: collapse multiple spaces/tabs, preserve newlines
+    lines = text.split("\n")
+    lines = [" ".join(line.split()) for line in lines]
+    text = "\n".join(lines)
+    
+    return text
+
+
+def load_prompts_from_json(filepath: str) -> list[str]:
+    """
+    Load prompts from a JSON file.
+    
+    Supports two formats:
+    1. Simple array of strings: ["prompt1", "prompt2", ...]
+    2. Array of objects with 'prompt' field: [{"prompt": "text"}, ...]
+    
+    Args:
+        filepath: Path to JSON file
+        
+    Returns:
+        List of prompt strings
+        
+    Raises:
+        FileNotFoundError: If file doesn't exist
+        json.JSONDecodeError: If file is not valid JSON
+        ValueError: If JSON format is not supported
+    """
+    path = Path(filepath)
+    
+    if not path.exists():
+        raise FileNotFoundError(f"Prompt file not found: {filepath}")
+    
+    with open(path, "r") as f:
+        data = json.load(f)
+    
+    # Handle array of strings
+    if isinstance(data, list) and len(data) > 0:
+        if isinstance(data[0], str):
+            return data
+        elif isinstance(data[0], dict) and "prompt" in data[0]:
+            return [item["prompt"] for item in data]
+    
+    raise ValueError(
+        "JSON must be either: "
+        "1) Array of strings: [\"prompt1\", \"prompt2\"] "
+        "2) Array of objects: [{\"prompt\": \"text\"}, ...]"
+    )
+
+
+def main(command_parser: CommandParser | None = None):
+    parser = argparse.ArgumentParser(
+        description="TRT-LLM Developer Test Harness",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  Interactive mode (keyboard input):
+    python trtllm_client.py
+    
+  Test mode (read from JSON file):
+    python trtllm_client.py --prompts test_prompts.json
+    
+JSON file format (simple array):
+    ["What is 2+2?", "Solve x + 5 = 10", "What is AI?"]
+    
+JSON file format (with metadata):
+    [
+      {"prompt": "What is 2+2?"},
+      {"prompt": "Solve x + 5 = 10"},
+      {"prompt": "What is AI?"}
+    ]
+        """
+    )
+    parser.add_argument(
+        "--prompts",
+        type=str,
+        help="Path to JSON file containing test prompts"
+    )
+    args = parser.parse_args()
+
+    cfg = Config()
+
+    client = TRTLLMClient(cfg)
+
+    conversation = Conversation()
+    command_parser = command_parser or SlashCommandParser()
+
+    banner(cfg)
+
+    # Determine input source
+    if args.prompts:
+        try:
+            prompts = load_prompts_from_json(args.prompts)
+            print(f"Loaded {len(prompts)} prompts from {args.prompts}")
+            print()
+            input_source = iter(prompts)
+            interactive = False
+        except (FileNotFoundError, json.JSONDecodeError, ValueError) as ex:
+            print(f"ERROR: Failed to load prompts: {ex}")
+            return
+    else:
+        input_source = None
+        interactive = True
+
+    try:
+        client.start_conversation()
+    except requests.RequestException as ex:
+        print(f"ERROR: Failed to create conversation: {ex}")
+        return
+
+    while True:
+
+        # Get input from appropriate source
+        if interactive:
+            user_input = input("> ").strip()
+        else:
+            try:
+                user_input = next(input_source).strip()
+                print(f"> {user_input}")
+            except StopIteration:
+                print()
+                print("All prompts processed.")
+                break
+
+        user_input = sanitize_input(user_input)
+
+        if not user_input:
+            continue
+
+        if interactive and user_input.lower() in ["quit", "exit"]:
+            break
+
+        if interactive:
+            try:
+                parsed = command_parser.parse(user_input)
+                if isinstance(parsed, Command):
+                    process_command(client, parsed, user_input)
+                    continue
+                if isinstance(parsed, LiteralInput):
+                    user_input = parsed.text
+            except (requests.RequestException, ValueError, RuntimeError) as ex:
+                print(f"ERROR: {ex}")
+                continue
+
+        conversation.add_user(user_input)
+
+        try:
+
+            reply = client.chat(
+                conversation.get_messages()
+            )
+
+            conversation.add_assistant(reply)
+
+            render_response(reply)
+
+        except (requests.RequestException, ConnectionError, TimeoutError, ValueError, RuntimeError) as ex:
+
+            print()
+            print("ERROR")
+            print(ex)
+            print()
+            
+            # In non-interactive mode, continue to next prompt on error
+            if not interactive:
+                continue
+            # In interactive mode, let user retry or quit
+
+
+if __name__ == "__main__":
+
+    main()

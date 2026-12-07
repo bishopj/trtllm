@@ -1,0 +1,29 @@
+# Python
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environments
+.venv/
+venv/
+
+# Runtime data
+data/server/*
+data/client/*
+
+!data/client/.gitkeep
+!data/server/.gitkeep
+
+# Logs
+**/logs/*
+*.log
+
+# VS Code
+**/.vscode/
+
+# Linux
+.DS_Store
+
+# Backup dirs
+*_BU/
+models/*

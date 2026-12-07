@@ -1,0 +1,32 @@
+container:
+  name: trtllm-qwen38
+
+service:
+  name: qwen38
+  host: 0.0.0.0
+  port: 9001
+  api_prefix: /v1
+
+model:
+  name: qwen3.8-27b-nvfp4
+  path: /workspace/models/base/qwen3.8-27b_vnvfp4-1.0
+  chat_templates:
+    chromix: qwen-3.8-chromix+froggerick.v2-medium-default.jinja
+    qwen: chat_template.jinja
+  default_chat_template: chromix
+
+runtime:
+  max_batch_size: 8
+
+storage:
+  sqlite_path: /workspace/trtllm/data/server/trtllm.db
+
+generation:
+  max_tokens: 1024
+  temperature: 0.8
+  top_p: 0.95
+  repetition_penalty: 1.05
+  expose_thinking: true
+  reasoning_effort: null
+
+

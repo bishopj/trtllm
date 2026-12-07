@@ -1,0 +1,27 @@
+[
+  {
+    "prompt": "What is 2+2?",
+    "category": "math",
+    "expected_difficulty": "easy"
+  },
+  {
+    "prompt": "Solve the quadratic equation: x^2 - 5x + 6 = 0",
+    "category": "math",
+    "expected_difficulty": "medium"
+  },
+  {
+    "prompt": "What is artificial intelligence?",
+    "category": "general",
+    "expected_difficulty": "easy"
+  },
+  {
+    "prompt": "Explain the concept of machine learning and provide examples of its applications",
+    "category": "ai",
+    "expected_difficulty": "hard"
+  },
+  {
+    "prompt": "What are the top 3 programming languages and why?",
+    "category": "programming",
+    "expected_difficulty": "medium"
+  }
+]

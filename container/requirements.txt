@@ -1,0 +1,8 @@
+# SQLite uses Python stdlib sqlite3
+fastapi
+uvicorn[standard]
+pydantic
+pyyaml
+jinja2
+python-multipart
+httpx

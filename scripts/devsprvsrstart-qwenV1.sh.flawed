@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+
+# Use "bash /workspace/trtllm/scripts/devstart-qwen.sh run" as the dev
+# container command, then invoke "bash /workspace/trtllm/scripts/devstart-qwen.sh restart" to reload.
+set -u
+
+SERVICE_DIR="/workspace/trtllm/services"
+CONFIG_FILE="${CONFIG_FILE:-/workspace/trtllm/configs/qwen38.yaml}"
+STATE_DIR="${DEVSTART_STATE_DIR:-/tmp/trtllm-qwen-dev}"
+SUPERVISOR_PID_FILE="${STATE_DIR}/supervisor.pid"
+SERVER_PID_FILE="${STATE_DIR}/server.pid"
+SCRIPT_NAME="devstart-qwen.sh"
+
+fail() {
+    printf 'devstart-qwen: %s\n' "$*" >&2
+    exit 1
+}
+
+read_supervisor_pid() {
+    [[ -f "$SUPERVISOR_PID_FILE" ]] || return 1
+
+    local pid
+    pid="$(<"$SUPERVISOR_PID_FILE")"
+    [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    ps -p "$pid" -o args= | grep -Fq "$SCRIPT_NAME"
+}
+
+run_supervisor() {
+    mkdir -p "$STATE_DIR"
+    if read_supervisor_pid && [[ "$(<"$SUPERVISOR_PID_FILE")" != "$$" ]]; then
+        fail "supervisor already running (pid $(<"$SUPERVISOR_PID_FILE"))"
+    fi
+
+    printf '%s\n' "$$" > "$SUPERVISOR_PID_FILE"
+    trap 'restart_requested=1' USR1
+    trap 'shutdown_requested=1' INT TERM
+
+    export CONFIG_FILE
+    export PYTHONPATH="${SERVICE_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
+    cd "$SERVICE_DIR" || fail "cannot change directory to $SERVICE_DIR"
+
+    local restart_requested=0
+    local shutdown_requested=0
+    local server_pid
+    local server_status
+
+    while true; do
+        restart_requested=0
+        python3 start_server.py &
+        server_pid=$!
+        printf '%s\n' "$server_pid" > "$SERVER_PID_FILE"
+        printf 'devstart-qwen: server started (pid %s)\n' "$server_pid"
+
+        if wait "$server_pid"; then
+            server_status=0
+        else
+            server_status=$?
+        fi
+
+        if [[ "$restart_requested" == 1 || "$shutdown_requested" == 1 ]]; then
+            if kill -0 "$server_pid" 2>/dev/null; then
+                kill -TERM "$server_pid" 2>/dev/null || true
+            fi
+            if ! wait "$server_pid" 2>/dev/null; then
+                :
+            fi
+            rm -f "$SERVER_PID_FILE"
+
+            if [[ "$shutdown_requested" == 1 ]]; then
+                rm -f "$SUPERVISOR_PID_FILE"
+                exit 0
+            fi
+
+            printf 'devstart-qwen: restarting server\n'
+            continue
+        fi
+
+        rm -f "$SERVER_PID_FILE" "$SUPERVISOR_PID_FILE"
+        exit "$server_status"
+    done
+}
+
+case "${1:-run}" in
+    run)
+        run_supervisor
+        ;;
+    restart)
+        if ! read_supervisor_pid; then
+            fail "no running dev supervisor found"
+        fi
+        supervisor_pid="$(<"$SUPERVISOR_PID_FILE")"
+        kill -USR1 "$supervisor_pid" || fail "could not signal supervisor"
+        printf 'devstart-qwen: restart requested (supervisor pid %s)\n' "$supervisor_pid"
+        ;;
+    status)
+        if ! read_supervisor_pid; then
+            printf 'devstart-qwen: supervisor not running\n'
+            exit 1
+        fi
+        supervisor_pid="$(<"$SUPERVISOR_PID_FILE")"
+        if [[ -f "$SERVER_PID_FILE" ]]; then
+            printf 'devstart-qwen: supervisor running (pid %s), server pid %s\n' \
+                "$supervisor_pid" "$(<"$SERVER_PID_FILE")"
+        else
+            printf 'devstart-qwen: supervisor running (pid %s), server not started\n' \
+                "$supervisor_pid"
+        fi
+        ;;
+    *)
+        fail "usage: $SCRIPT_NAME [run|restart|status]"
+        ;;
+esac
