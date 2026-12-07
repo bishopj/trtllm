@@ -40,7 +40,11 @@ class FakeService:
         self.sampling_settings.append(sampling_settings)
         if self.error is not None:
             raise self.error
-        return "private reply"
+        return {
+            "text": "private reply",
+            "finish_reason": "stop",
+            "token_count": 5
+        }
 
 
 class ServerBaselineTests(unittest.TestCase):

@@ -2,7 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from time import perf_counter
-from typing import Any, Callable, Mapping, Protocol
+from typing import Any, Callable, Literal, Mapping, Protocol
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
@@ -41,8 +41,21 @@ def create_service(config_file: str) -> InferenceService:
 
 
 class Message(BaseModel):
-    role: str
-    content: str
+    role: Literal["user", "assistant", "tool"]
+    content: str | None = None
+    tool_call_id: str | None = None
+
+    @model_validator(mode="after")
+    def validate_message_structure(self):
+        if self.role == "tool":
+            if self.tool_call_id is None:
+                raise ValueError("tool_call_id is required when role is 'tool'.")
+            if self.content is None:
+                raise ValueError("content is required for tool messages.")
+        elif self.role in ("user", "assistant"):
+            if self.content is None:
+                raise ValueError(f"content is required for {self.role} messages.")
+        return self
 
 
 class ChatCompletionRequest(SamplingOverrides):
