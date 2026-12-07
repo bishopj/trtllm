@@ -1,0 +1,267 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                 TRT-LLM FEATURE IMPLEMENTATION ROADMAP                     ║
+║                      What Changes Needed for Each                          ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+┌─ QUICK REFERENCE ──────────────────────────────────────────────────────────┐
+│                                                                             │
+│  FEATURE                 EFFORT    BLOCKER?    COMPLEXITY    PRIORITY      │
+│  ─────────────────────────────────────────────────────────────────────────│
+│  1. Accurate finish_reason    3-4h      ❌         Easy        🟢 START     │
+│  2. Tool Role Support         3-4h      ❌         Easy        🟢 START     │
+│  3. Tool Calls                7-9h      ❌       Medium        🟡 NEXT      │
+│  4. SSE Streaming            2-8h      ⚠️ INVESTIGATE                       │
+│                                                                             │
+│  TOTAL: 13-17h (or +2-8h for streaming)                                   │
+│  PHASES: Can do 1&2 this weekend (6-8h) = 70% compatibility!             │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║ 1. ACCURATE finish_reason (3-4 Hours, Easy)                                ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+CURRENT STATE:
+└─ Always returns: "finish_reason": "stop" (hardcoded line 189)
+
+WHAT NEEDS TO CHANGE:
+1. qwen_service.py (line 50-56)
+   BEFORE: return result.outputs[0].text
+   AFTER:  return {
+             "text": result.outputs[0].text,
+             "finish_reason": get_finish_reason(result, settings)
+           }
+
+2. openai_server.py (line 220)
+   BEFORE: "finish_reason": "stop"
+   AFTER:  "finish_reason": response["finish_reason"]
+
+VALUES TO IMPLEMENT:
+  • "stop" = normal generation completion
+  • "length" = max_tokens reached
+  • "tool_calls" = model called a tool
+  • "content_filter" = blocked (optional)
+
+TESTING:
+  curl ... | jq '.choices[0].finish_reason'
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║ 2. TOOL ROLE SUPPORT (3-4 Hours, Easy)                                     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+CURRENT STATE:
+└─ Message model only accepts "user" and "assistant" roles
+
+WHAT NEEDS TO CHANGE:
+1. openai_server.py (line 36-38)
+   BEFORE: class Message(BaseModel):
+             role: str
+             content: str
+   
+   AFTER:  class Message(BaseModel):
+             role: Literal["user", "assistant", "tool"]
+             content: str | None = None
+             tool_call_id: str | None = None
+
+2. Jinja template (add block):
+   {% if message.role == "tool" %}
+   <|im_start|>tool
+   <tool_response>
+   {{ message.content }}
+   </tool_response>
+   <|im_end|>
+   {% endif %}
+
+TESTING:
+  curl -X POST http://localhost:8000/v1/chat/completions \
+    -d '{"role":"tool","tool_call_id":"call_0","content":"Result"}'
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║ 3. TOOL CALLS / FUNCTION CALLING (7-9 Hours, Medium)                       ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+CURRENT STATE:
+└─ Tools parameter silently ignored (line 36 prompt_renderer.py)
+
+WHAT NEEDS TO CHANGE:
+1. openai_server.py ChatCompletionRequest (add fields):
+   • tools: list[Tool] | None = None
+   • tool_choice: str | None = None
+
+2. prompt_renderer.py (line 68):
+   BEFORE: tools=[],
+   AFTER:  tools=tools,  (now used!)
+
+3. Jinja template (add block):
+   {% if tools %}
+   You have access to the following tools:
+   {% for tool in tools %}
+   {
+     "type": "{{ tool.type }}",
+     "function": {
+       "name": "{{ tool.function.name }}",
+       "description": "{{ tool.function.description }}",
+       "parameters": {{ tool.function.parameters | tojson }}
+     }
+   }
+   {% endfor %}
+   {% endif %}
+
+4. openai_server.py (add function):
+   def parse_tool_calls(response_text: str) -> list[dict]:
+       """Extract <tool_call>...</tool_call> blocks"""
+       import re, json
+       pattern = r'<tool_call>(.*?)</tool_call>'
+       matches = re.findall(pattern, response_text, re.DOTALL)
+       tool_calls = []
+       for idx, match in enumerate(matches):
+           try:
+               parsed = json.loads(match)
+               tool_calls.append({
+                   "id": f"call_{idx}",
+                   "type": "function",
+                   "function": {
+                       "name": parsed.get("name"),
+                       "arguments": json.dumps(parsed.get("arguments", {}))
+                   }
+               })
+           except:
+               pass
+       return tool_calls
+
+5. openai_server.py (line 220, response assembly):
+   tool_calls = parse_tool_calls(response_text)
+   clean_content = strip_tool_calls(response_text)
+   finish_reason = "tool_calls" if tool_calls else "stop"
+   
+   return {
+       "choices": [{
+           "message": {
+               "role": "assistant",
+               "content": clean_content,
+               "tool_calls": tool_calls or None
+           },
+           "finish_reason": finish_reason
+       }]
+   }
+
+DEPENDENCIES:
+  ✓ Must implement Tool Role Support first (feature #2)
+
+TESTING:
+  Request with tools parameter
+  Verify tool_calls array in response
+  Send tool result message with role="tool"
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║ 4. SSE STREAMING (2-8 Hours, Hard)                                         ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+CURRENT STATE:
+└─ Synchronous endpoint (no stream parameter, no async)
+
+BLOCKER: ⚠️ INVESTIGATE FIRST
+  Does tensorrt_llm support token-level output?
+  
+  In qwen_service.py:
+  result = self.llm.generate(prompt, sampling_params=params)
+  print(dir(result))  # What attributes available?
+  print(dir(result.outputs[0]))  # Token-level access?
+  
+  If YES: Implement real streaming (4-8 hours)
+  If NO:  Implement fake streaming (2-4 hours, tokenize + chunk)
+
+WHAT NEEDS TO CHANGE:
+1. Add stream parameter to ChatCompletionRequest:
+   stream: bool = False
+
+2. Add StreamingResponse path in openai_server.py:
+   from fastapi.responses import StreamingResponse
+   
+   if req.stream:
+       async def stream_tokens():
+           for token in svc.generate_streaming(prompt):
+               yield format_sse({"delta": {"content": token}})
+           yield "data: [DONE]\n\n"
+       return StreamingResponse(stream_tokens(), media_type="text/event-stream")
+   else:
+       # existing synchronous code
+
+3. Format OpenAI SSE events:
+   data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}
+   data: {"choices":[{"index":0,"delta":{"content":" world"},"finish_reason":null}]}
+   data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+   data: [DONE]
+
+TESTING:
+  curl -N -X POST http://localhost:8000/v1/chat/completions \
+    -d '{"stream":true,...}'
+
+
+╔════════════════════════════════════════════════════════════════════════════╗
+║ IMPLEMENTATION PHASES                                                      ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+PHASE 1 (This Weekend): 6-8 hours → 70% Compatibility
+  ✓ finish_reason (3-4h)       Independent, easy
+  ✓ tool_role (3-4h)           Independent, easy
+  
+PHASE 2 (Next Week): 7-9 hours → 80% Compatibility
+  ✓ tool_calls (7-9h)          Depends on tool_role, medium
+  
+PHASE 3 (Future): 2-8 hours → 90%+ Compatibility
+  ⚠️ streaming (TBD)           Depends on TRT-LLM investigation
+
+═══════════════════════════════════════════════════════════════════════════════
+
+FILES CHANGED PER FEATURE:
+
+finish_reason:    2 files (qwen_service.py, openai_server.py)
+tool_role:        3 files (openai_server.py, template.jinja, sqlite_history.py)
+tool_calls:       3 files (openai_server.py, prompt_renderer.py, template.jinja)
+streaming:        2 files (openai_server.py, qwen_service.py)
+
+═══════════════════════════════════════════════════════════════════════════════
+
+CODE LOCATIONS:
+
+Feature               File                      Lines
+─────────────────────────────────────────────────────────
+finish_reason         openai_server.py          189, 220
+tool_role            openai_server.py          36-38
+tool_calls parsing    openai_server.py          new function
+tool_calls request    openai_server.py          ChatCompletionRequest
+streaming check       openai_server.py          @app.post handler
+generation            qwen_service.py           50-56
+templates             config/templates/*.jinja  various
+
+═══════════════════════════════════════════════════════════════════════════════
+
+DOCUMENTATION:
+  
+  Read these files in order:
+  1. NEXT_STEPS.md (this file) - Quick overview
+  2. IMPLEMENTATION_ROADMAP.md - Detailed code changes
+  3. FEATURE_CHECKLIST.md - Checklist and testing
+  4. ARCHITECTURE_DIAGRAMS.md - Visual flow diagrams
+
+═══════════════════════════════════════════════════════════════════════════════
+
+RECOMMENDATION:
+
+START HERE:
+  Read NEXT_STEPS.md
+  Pick finish_reason (easiest, 3-4 hours)
+  Open IMPLEMENTATION_ROADMAP.md section 4
+  Follow the code changes step-by-step
+  Run the test commands
+  Move to next feature when done
+
+TOTAL TIME TO 80% COMPATIBILITY: 13-17 hours
+TIMELINE: 1-2 weeks part-time, or 1 weekend full-time + 1 week
+
+═══════════════════════════════════════════════════════════════════════════════

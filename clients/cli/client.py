@@ -38,20 +38,33 @@ class TRTLLMClient:
 
     def chat(self, messages):
         """
-        Send messages to LLM, excluding thinking blocks.
+        Send messages to LLM, excluding thinking and internal fields.
         
-        The messages may contain a 'thinking' field for debugging/logging,
-        but we only send 'role' and 'content' to the LLM to avoid confusion.
+        The messages may contain:
+        - 'thinking' field (for debugging/logging) - excluded from payload
+        - 'tool_call_id' field (for tool role messages) - included in payload
+        - 'role': one of "user", "assistant", "tool"
+        - 'content': message text
+        
+        Only role, content, and tool_call_id are sent to the LLM.
+        Tool role messages must have tool_call_id set.
         """
         
-        # Filter messages to exclude thinking field
         payload_messages = []
         for msg in messages:
-            # Only include role and content, exclude thinking field
             payload_msg = {
                 "role": msg["role"],
-                "content": msg["content"]+"\n",
+                "content": msg.get("content", ""),
             }
+            
+            # For tool role messages, include tool_call_id
+            if msg["role"] == "tool" and msg.get("tool_call_id"):
+                payload_msg["tool_call_id"] = msg["tool_call_id"]
+            
+            # Ensure content is not empty for user/assistant
+            if msg["role"] in ("user", "assistant") and payload_msg["content"]:
+                payload_msg["content"] = payload_msg["content"] + "\n"
+            
             payload_messages.append(payload_msg)
 
         payload = {
@@ -60,7 +73,6 @@ class TRTLLMClient:
             "temperature": self.config.temperature,
             "max_tokens": self.config.max_tokens
         }
-
         
         logger.debug("Sending payload to LLM")
         import json
@@ -70,7 +82,6 @@ class TRTLLMClient:
             json.dumps(payload, indent=2)
         )
 
-        
         response = requests.post(
             self.config.endpoint,
             json=payload,
@@ -90,16 +101,18 @@ class TRTLLMClient:
             json.dumps(data, indent=2)
         )
 
-        reply = data["choices"][0]["message"]["content"]
-        finish_reason = data["choices"][0].get("finish_reason", "unknown")
+        choice = data["choices"][0]
+        reply = choice["message"].get("content", "")
+        finish_reason = choice.get("finish_reason", "unknown")
+        tool_calls = choice["message"].get("tool_calls", [])
         
-        # Log finish_reason for debugging
         logger.debug(f"Finish reason: {finish_reason}")
         if finish_reason != "stop":
             logger.info(f"Response ended with finish_reason: {finish_reason}")
-
-        #print("\nDEBUG RESPONSE:")
-        #print(repr(reply))
-        #print()
+        
+        if tool_calls:
+            logger.info(f"Response includes {len(tool_calls)} tool call(s)")
+            for tc in tool_calls:
+                logger.debug(f"  Tool call: {tc.get('id')} -> {tc['function']['name']}")
 
         return reply

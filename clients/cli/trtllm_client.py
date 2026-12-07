@@ -21,7 +21,7 @@ from renderer import render_response
 from client import TRTLLMClient
 
 
-def handle_command(client: TRTLLMClient, command: Command):
+def handle_command(client: TRTLLMClient, command: Command, conversation: Conversation | None = None):
     if command.action == "status":
         result = client.control("GET", "/status")
     elif command.action == "user_template":
@@ -30,14 +30,22 @@ def handle_command(client: TRTLLMClient, command: Command):
         result = client.control("PUT", "/template", json={"template": command.argument})
     elif command.action == "admin_log_level":
         result = client.control("PUT", "/log-level", json={"level": command.argument})
+    elif command.action == "tool_result":
+        if not conversation:
+            raise ValueError("tool_result command requires conversation context")
+        # Add the tool result to conversation
+        tool_call_id = command.argument
+        result_content = command.extra.get("content", "") if command.extra else ""
+        conversation.add_tool_result(tool_call_id, result_content)
+        result = {"status": "tool_result_added", "call_id": tool_call_id}
     else:
         raise ValueError("Unsupported command.")
     return result
 
 
-def process_command(client: TRTLLMClient, command: Command, text: str) -> None:
+def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Conversation | None = None) -> None:
     try:
-        result = handle_command(client, command)
+        result = handle_command(client, command, conversation)
     except (requests.RequestException, ValueError):
         try:
             client.control("POST", "/commands", json={"command": text, "outcome": "error"})
@@ -64,7 +72,12 @@ def banner(cfg):
     print()
 
     print("Type 'quit' to exit.")
-    print("Commands: //status, //template NAME, //admin template NAME, //admin log-level LEVEL")
+    print("Commands:")
+    print("  //status                      - Show server status")
+    print("  //template NAME               - Set user template")
+    print("  //admin template NAME         - Set admin template")
+    print("  //admin log-level LEVEL       - Set log level")
+    print("  //tool_result CALL_ID RESULT  - Add tool result to conversation (for testing tool calls)")
     print()
 
 
@@ -219,7 +232,7 @@ JSON file format (with metadata):
             try:
                 parsed = command_parser.parse(user_input)
                 if isinstance(parsed, Command):
-                    process_command(client, parsed, user_input)
+                    process_command(client, parsed, user_input, conversation)
                     continue
                 if isinstance(parsed, LiteralInput):
                     user_input = parsed.text

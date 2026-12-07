@@ -152,3 +152,20 @@ class Conversation:
     def get_messages(self):
 
         return self.messages
+
+    def add_tool_result(self, tool_call_id, result_content):
+        """
+        Add a tool result message to the conversation.
+        
+        Args:
+            tool_call_id: The ID of the tool call this result responds to
+            result_content: The result/output from the tool execution
+        """
+        self.messages.append(
+            {
+                "role": "tool",
+                "tool_call_id": tool_call_id,
+                "content": result_content
+            }
+        )
+
