@@ -1,8 +1,8 @@
-#TRTLLM
+# TRTLLM
 OpenAI-compatible TensorRT-LLM service with CLI client intended for DGXOS machines like spark. 
 The aim of theis project is to deliver a low resource inferencing environment for TensorRT-LLm based models on the DGXOS/Spark family of machines.
 
-##Components
+## Components
 - clients/cli (cli conversational client)
 - clients/web (tba)
 - server (TensorRT-LLM https server - runs in the docker container)
