@@ -200,10 +200,14 @@ def create_app(
             enable_thinking=enable_thinking,
             reasoning_effort=template_effort,
         )
-        response_text = svc.generate(
+        response_data = svc.generate(
             prompt,
             sampling_settings=sampling_settings,
         )
+        
+        # Extract text and finish_reason from response
+        response_text = response_data["text"]
+        finish_reason = response_data["finish_reason"]
 
         if conversation_id is not None:
             try:
@@ -228,7 +232,7 @@ def create_app(
                         "role": "assistant",
                         "content": response_text
                     },
-                    "finish_reason": "stop"
+                    "finish_reason": finish_reason
                 }
             ]
         }

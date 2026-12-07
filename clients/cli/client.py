@@ -91,6 +91,12 @@ class TRTLLMClient:
         )
 
         reply = data["choices"][0]["message"]["content"]
+        finish_reason = data["choices"][0].get("finish_reason", "unknown")
+        
+        # Log finish_reason for debugging
+        logger.debug(f"Finish reason: {finish_reason}")
+        if finish_reason != "stop":
+            logger.info(f"Response ended with finish_reason: {finish_reason}")
 
         #print("\nDEBUG RESPONSE:")
         #print(repr(reply))
