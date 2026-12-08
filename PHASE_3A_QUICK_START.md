@@ -21,6 +21,26 @@ Assistant: [Response about the image]
 
 ## 📋 Implementation Order
 
+### Step 0A: Capability Management - YAML Schema (1.5 hours)
+- [ ] Design capability flags in `config.yaml`
+- [ ] Add capabilities section for Qwen 3.8B model
+- [ ] Document text, tool_calling, multimodal capabilities
+- [ ] Create schema validation for capabilities
+- [ ] **Files**: config.yaml (modify), server/config.py (new validation)
+
+### Step 0B: Capability Management - Server Integration (3-4 hours)
+- [ ] Create `server/capabilities.py`
+  - `load_capabilities(model_config)` - Load from YAML
+  - `check_request_capability(request, capabilities)` - Validate request
+  - `UnsupportedCapabilityError` - Custom exception
+- [ ] Update `server/openai_server.py`
+  - Add capability check before processing
+  - Return OpenAI-compatible error if unsupported
+  - Log capability checks
+- [ ] Update `/v1/models` endpoint to report capabilities
+- [ ] Add unit tests for capability checking
+- [ ] **Files**: server/capabilities.py (new), server/openai_server.py (modify)
+
 ### Step 1: Research (2 hours)
 - [ ] Find Qwen 3.8B image input documentation
 - [ ] Identify TensorRT-LLM Qwen multimodal API
@@ -97,15 +117,41 @@ Assistant: [Response about the image]
 ### Step 9: Testing (5 hours)
 - [ ] Unit tests for image utilities
 - [ ] Unit tests for content block parsing
+- [ ] Unit tests for capability checking
 - [ ] Integration test: CLI to server
 - [ ] Test backward compatibility
 - [ ] Test with various image formats/sizes
+- [ ] Test unsupported capability rejection
 
 ### Step 10: Documentation (2 hours)
 - [ ] Update README.md with Phase 3A info
 - [ ] Add image examples to usage section
+- [ ] Document capability management system
 - [ ] Update OPENAI_COMPATIBILITY.md
 - [ ] Add Phase 3A tests to test suite
+
+---
+
+## ⏱️ Revised Timeline
+
+| Phase | Duration | Tasks | Cumulative |
+|-------|----------|-------|-----------|
+| 0A | 1.5h | Capability YAML schema | 1.5h |
+| 0B | 3-4h | Capability server integration | 4.5-5.5h |
+| 1 | 2h | Research Qwen API | 6.5-7.5h |
+| 2 | 3h | Database migration | 9.5-10.5h |
+| 3 | 5h | Client image handling | 14.5-15.5h |
+| 4 | 3h | CLI command | 17.5-18.5h |
+| 5 | 4h | Server reception | 21.5-22.5h |
+| 6 | 3h | Prompt rendering | 24.5-25.5h |
+| 7 | 5-8h | Qwen integration | 29.5-33.5h |
+| 8 | 2h | Database storage | 31.5-35.5h |
+| 9 | 5h | Testing | 36.5-40.5h |
+| 10 | 2h | Documentation | **38.5-42.5h** |
+
+**Total: 38.5-42.5 hours (vs 30-37h before capability management)**  
+**New estimate: ~2-2.5 weeks (instead of 1.5-2 weeks)**  
+**Main additions: Steps 0A & 0B for capability management (4.5-5.5h)**
 
 ---
 
@@ -142,6 +188,48 @@ Assistant: [Response about the image]
 }
 ```
 
+### Model Capabilities Example (config.yaml)
+
+```yaml
+models:
+  qwen_3_8b:
+    model_name: "Qwen/Qwen-3B-Instruct"
+    capabilities:
+      text:
+        enabled: true
+      tool_calling:
+        enabled: true
+      multimodal:
+        enabled: true
+        type: "vision"
+        image_formats: ["jpeg", "png", "webp"]
+        max_images_per_request: 1
+  
+  phi_2b:
+    model_name: "Microsoft/phi-2"
+    capabilities:
+      text:
+        enabled: true
+      tool_calling:
+        enabled: false  # Phi doesn't support this
+      multimodal:
+        enabled: false  # Phi is text-only
+```
+
+### Capability Checking in Request Flow
+
+```
+Client Request
+    ↓
+Check capability: tool_calling enabled? ✓
+Check capability: multimodal enabled? ✓
+Check capability: image count ≤ max_images? ✓
+    ↓
+Process Request
+    ↓
+(If capability missing: Return OpenAI error immediately)
+```
+
 ### Backward Compatibility
 
 **Still works (old format):**
@@ -154,10 +242,12 @@ Assistant: [Response about the image]
 
 ### Critical Path
 
-1. **Research Qwen API** (2h) - Blocker if unclear
-2. **Database migration** (3h) - Foundation
-3. **Client image handling** (5h) - Core feature
-4. **CLI command** (3h) - User interface
+1. **Define capability flags** (1.5h) - Design foundation
+2. **Server integration** (3-4h) - Validation logic
+3. **Research Qwen API** (2h) - Blocker if unclear
+4. **Database migration** (3h) - Foundation for images
+5. **Client image handling** (5h) - Core feature
+6. **CLI command** (3h) - User interface
 5. **Server acceptance** (4h) - Communication
 6. **Prompt rendering** (3h) - Format for LLM
 7. **Qwen integration** (5-8h) - Variable

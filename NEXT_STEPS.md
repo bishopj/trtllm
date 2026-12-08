@@ -34,8 +34,15 @@
 **OpenAI Compatibility**: Accept `message.content` as array of text/image blocks  
 **Client Capability**: Accept and encode local image files as Base64  
 **Server Capability**: Accept and pass images to Qwen multimodal backend  
-**Effort**: 25-35 hours  
+**Effort**: 38-43 hours (revised with capability management)  
 **Done When**: User can ask questions about a single local image
+
+### Includes: Model Capability Management System
+- Track model capabilities in YAML config
+- Server checks capabilities before processing
+- Graceful rejection of unsupported features
+- Support for future capabilities (image generation, video analysis, etc.)
+- **Effort**: 4.5-5.5 hours (integrated with Phase 3A)
 
 ### Why Phase 3A is Priority 1
 
@@ -58,9 +65,13 @@
 
 | Week | Tasks | Hours |
 |------|-------|-------|
-| Week 1 | Design validation, Qwen research, DB migration, client encoding | 12-15h |
-| Week 2 | Server parsing, prompt renderer, Qwen integration, testing | 13-20h |
-| **Total** | **Phase 3A Complete** | **25-35h** |
+| Week 1 | Capability schema (1.5h), server integration (3-4h), Qwen research (2h), DB migration (3h), client encoding (5h) | 14.5-16.5h |
+| Week 2 | Server parsing (4h), prompt renderer (3h), Qwen integration (5-8h), storage (2h), testing (5h) | 19-22h |
+| Week 3 | Documentation (2h), cleanup & final testing | 2h |
+| **Total** | **Phase 3A Complete** | **35.5-40.5h** |
+
+**Note**: Previous estimate was 25-35h; capability management adds 4.5-5.5h  
+**New timeline: ~2.5 weeks (vs 1.5-2 weeks)**
 
 ### Acceptance Criteria
 
@@ -69,8 +80,10 @@
 - ✅ OpenAI format fully compatible
 - ✅ Backward compatible with text-only
 - ✅ Database properly stores image metadata
+- ✅ Model capability management system working
+- ✅ Requests for unsupported capabilities rejected gracefully
 - ✅ All 66+ existing tests still pass
-- ✅ 10+ new multimodal tests added
+- ✅ 15+ new multimodal tests added (including capability tests)
 
 ---
 
@@ -159,7 +172,8 @@
 | 1 | Tool Role Support | ✅ Done | 3-4 | Complete | - |
 | 2 | Tool Calling | ✅ Done | 7-9 | Complete | - |
 | 2 | Rich Rendering | ✅ Done | 5-8 | Complete | - |
-| **3A** | **Multimodal Images** | 🔴 | **25-35** | **Planning** | **Single image Q&A** |
+| **3A** | **Model Capabilities** | 🔴 | **4.5-5.5** | **Planning** | **Capability checking works** |
+| **3A** | **Multimodal Images** | 🔴 | **35-40** | **Planning** | **Single image Q&A** |
 | **3B** | **Multiple Images** | 🟡 | **10-15** | **Planned** | **Image comparison** |
 | **3C** | **Web Client** | 🟡 | **20-30** | **Planned** | **Browser chat+images** |
 | 4 | Streaming | 🏳️ | 10-12 | Deferred | If requested |
@@ -182,9 +196,20 @@
   - OpenAI format specification
   - Data model changes
   - Implementation details (client & server)
+  - **Model Capability Management System** (NEW)
+    - YAML capability flags
+    - Server-side capability checking
+    - OpenAI-compatible error responses
+    - Extensible design for future capabilities
   - Testing strategy
   - Backward compatibility approach
   - Hermes integration strategy
+
+- 📄 PHASE_3A_QUICK_START.md - 10-step implementation guide
+  - Step 0A: Capability YAML schema (1.5h)
+  - Step 0B: Server capability integration (3-4h)
+  - Steps 1-10: Image support implementation
+  - Revised timeline: 38.5-42.5h (includes capability management)
 
 ---
 
@@ -199,6 +224,15 @@
 - Can be done in parallel after multimodal starts
 - Higher business impact
 - Market demand for image understanding
+
+### Q: What about models that don't support all capabilities?
+
+**A: Model Capability Management System (Phase 3A):**
+- Track capabilities in YAML config (tool_calling, multimodal, etc.)
+- Server checks capabilities before processing requests
+- Gracefully reject unsupported features with OpenAI-compatible error
+- Extensible for future capabilities (image generation, video analysis, etc.)
+- Example: Phi model marked as text-only → multimodal requests rejected
 
 ### Q: How does this affect Hermes integration?
 

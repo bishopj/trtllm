@@ -23,6 +23,14 @@ Enable the TRT-LLM server to accept and process multimodal inputs (images + text
 **Effort**: 25-35 hours  
 **Done When**: User can ask questions about a single local image
 
+### Phase 3A+ (Concurrent): Model Capability Management System
+**Goal**: Track model capabilities and gracefully refuse unsupported features  
+**Scope**: Tool calling, multimodal (vision, audio), future capabilities  
+**Server Responsibility**: Check capability flags before processing requests  
+**Error Handling**: Return OpenAI-compatible error when capability unsupported  
+**Effort**: 5-8 hours (integrated with Phase 3A)  
+**Done When**: Server rejects multimodal requests on text-only models with proper error
+
 ### Phase 3B: Multiple Images
 **Goal**: Compare images, multiple references  
 **OpenAI Compatibility**: Multiple image_url blocks in message content  
@@ -840,6 +848,181 @@ base64-python  # Already in stdlib
 - [ ] WebSocket connection
 - [ ] Reuse response_handler, tool_display
 - [ ] Full integration testing
+
+---
+
+## 🎛️ Model Capability Management System (Phase 3A+)
+
+### Why This Matters
+
+As we add more features (tool calling, multimodal, etc.), not all models support all capabilities. Some future models may support image/video generation rather than analysis, middle-layer cycling for accuracy, or other specialized features. The server must:
+
+1. Know which capabilities each model supports
+2. Gracefully reject requests for unsupported capabilities
+3. Provide clear, OpenAI-compatible error messages
+4. Support future capabilities without code changes
+
+### YAML Capability Flags
+
+Add a `capabilities` section to each model in `config.yaml`:
+
+```yaml
+models:
+  qwen_3_8b:
+    model_name: "Qwen/Qwen-3B-Instruct"
+    model_path: "/path/to/engine"
+    capabilities:
+      text:
+        enabled: true
+        description: "Text input and output"
+      tool_calling:
+        enabled: true
+        description: "OpenAI-compatible tool calling"
+        requires_format: "openai_tools"
+      multimodal:
+        type: "vision"
+        enabled: true
+        image_formats: ["jpeg", "png", "webp"]
+        max_image_size_mb: 20
+        max_images_per_request: 1
+        description: "Single image analysis"
+      # Future capabilities
+      image_generation:
+        enabled: false
+        description: "Image generation (not supported)"
+      video_analysis:
+        enabled: false
+        description: "Video analysis (not supported)"
+      middle_layer_cycling:  # Qwen 4B feature
+        enabled: false
+        description: "Middle layer cycling for higher accuracy"
+
+  # Text-only model example
+  phi_2b:
+    model_name: "Microsoft/phi-2"
+    model_path: "/path/to/engine"
+    capabilities:
+      text:
+        enabled: true
+      tool_calling:
+        enabled: false  # Phi doesn't support tool calling
+      multimodal:
+        enabled: false  # Phi is text-only
+```
+
+### Capability Checking Logic
+
+**Before processing any request, server checks:**
+
+```python
+def check_request_capability(request: ChatCompletionRequest, model_config: dict) -> tuple[bool, str]:
+    """
+    Check if model supports requested capabilities.
+    Returns: (is_supported, error_message)
+    """
+    capabilities = model_config.get("capabilities", {})
+    
+    # Check multimodal
+    if request.has_multimodal_content():
+        if not capabilities.get("multimodal", {}).get("enabled"):
+            return False, "Model does not support multimodal/vision input"
+        
+        # Check image count
+        image_count = request.count_images()
+        max_images = capabilities["multimodal"].get("max_images_per_request", 1)
+        if image_count > max_images:
+            return False, f"Model supports max {max_images} images per request"
+    
+    # Check tool calling
+    if request.tools:
+        if not capabilities.get("tool_calling", {}).get("enabled"):
+            return False, "Model does not support tool calling"
+    
+    return True, ""
+```
+
+### OpenAI-Compatible Error Response
+
+When a capability is not supported:
+
+```json
+{
+  "error": {
+    "message": "Model does not support multimodal/vision input",
+    "type": "invalid_request_error",
+    "param": "messages",
+    "code": "unsupported_capability"
+  }
+}
+```
+
+### Server Response Handling
+
+```python
+class UnsupportedCapabilityError(Exception):
+    """Raised when a model doesn't support a requested capability"""
+    def __init__(self, capability: str, model: str):
+        self.capability = capability
+        self.model = model
+    
+    def to_openai_error(self):
+        return {
+            "error": {
+                "message": f"Model '{self.model}' does not support {self.capability}",
+                "type": "invalid_request_error",
+                "code": "unsupported_capability",
+                "capability": self.capability
+            }
+        }
+```
+
+### Extensibility for Future Capabilities
+
+The system is designed to handle future capabilities without code changes:
+
+```yaml
+# When Qwen 4B is added with middle-layer cycling
+qwen_4b:
+  capabilities:
+    text: {enabled: true}
+    tool_calling: {enabled: true}
+    multimodal: {enabled: true, type: "vision"}
+    image_generation: {enabled: true, formats: ["png", "jpeg"]}
+    video_analysis: {enabled: true}
+    middle_layer_cycling:
+      enabled: true
+      description: "Cycle middle layers for higher accuracy"
+      performance_boost_percent: 15
+```
+
+New capabilities are automatically picked up by the generic capability checker without code modifications.
+
+### Implementation Checklist
+
+**Step 0A: Model Capability Schema (Integrated with Phase 3A)**
+
+- [ ] Design and document capability flags in YAML
+- [ ] Add sample capabilities to config.yaml for Qwen 3.8B
+- [ ] Implement capability schema validation
+- [ ] Create UnsupportedCapabilityError class
+- [ ] Add check_request_capability() function
+- [ ] Log capability checks for debugging
+
+**Step 0B: Server Integration (Integrated with Phase 3A)**
+
+- [ ] Load capabilities from YAML on startup
+- [ ] Add capability check to request pipeline (before processing)
+- [ ] Return OpenAI-compatible error for unsupported capabilities
+- [ ] Update API error responses
+- [ ] Add /v1/models endpoint to report capabilities
+
+**Step 0C: Testing (Integrated with Phase 3A)**
+
+- [ ] Unit test: Check multimodal on text-only model → error
+- [ ] Unit test: Check tool calling on model without support → error
+- [ ] Unit test: Check valid request on supported model → pass
+- [ ] Integration test: End-to-end unsupported capability flow
+- [ ] Integration test: Verify existing text functionality unaffected
 
 ---
 
