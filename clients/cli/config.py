@@ -27,4 +27,8 @@ class Config:
         self.timeout = 400
         self.user_id = os.getenv("TRTLLM_USER_ID","bishopj")
         self.data_dir = os.getenv("TRTLLM_CLIENT_DATA_DIR", "/workspace/trtllm/data/client")
+        
+        # Enable Rich rendering for enhanced CLI output
+        # Set TRTLLM_USE_RICH=false to use plain text rendering
+        self.use_rich = os.getenv("TRTLLM_USE_RICH", "true").lower() in ("true", "1", "yes")
 

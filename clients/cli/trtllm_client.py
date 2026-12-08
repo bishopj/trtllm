@@ -20,6 +20,14 @@ from renderer import render_response, render_dispatched_response
 from response_handler import parse_response, dispatch_response
 from tool_display import show_tool_call_request, show_tool_call_summary
 
+# Import Rich renderers if available
+try:
+    from rich_renderer import render_response_rich, render_dispatched_response_rich
+    from rich_tool_display import show_tool_call_request_rich, show_tool_call_summary as show_tool_call_summary_rich
+    RICH_AVAILABLE = True
+except ImportError:
+    RICH_AVAILABLE = False
+
 from client import TRTLLMClient
 
 
@@ -298,17 +306,23 @@ JSON file format (with tool calling):
             # Dispatch response to appropriate handler
             dispatched = dispatch_response(llm_response)
             
+            # Choose renderer based on config
+            use_rich_renderer = cfg.use_rich and RICH_AVAILABLE
+            show_tool_request = show_tool_call_request_rich if use_rich_renderer else show_tool_call_request
+            show_tool_summary = show_tool_call_summary_rich if use_rich_renderer else show_tool_call_summary
+            render_disp = render_dispatched_response_rich if use_rich_renderer else render_dispatched_response
+            
             # Render based on response type
             if dispatched["type"] == "tool_call_request":
                 # Show which tools were requested (interactive mode)
                 if interactive:
-                    show_tool_call_request(llm_response.tool_calls, llm_response.content)
+                    show_tool_request(llm_response.tool_calls, llm_response.content)
                 else:
                     # Batch mode: just show compact summary
-                    show_tool_call_summary(llm_response.tool_calls)
+                    show_tool_summary(llm_response.tool_calls)
             else:
                 # Normal response, truncated, or unknown - use standard renderer
-                render_dispatched_response(dispatched)
+                render_disp(dispatched)
 
         except (requests.RequestException, ConnectionError, TimeoutError, ValueError, RuntimeError) as ex:
 
