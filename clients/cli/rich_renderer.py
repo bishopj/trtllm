@@ -7,6 +7,8 @@ Provides markdown rendering, syntax highlighting, and better visual hierarchy
 for responses, thinking blocks, and tool calls.
 
 This module can be used instead of renderer.py for more visually appealing output.
+
+Panels use top/bottom borders only (no side borders) to allow easy copying of text.
 """
 
 from typing import Optional, Dict, Any
@@ -14,6 +16,7 @@ import re
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
+from rich.box import Box
 from rich.syntax import Syntax
 from rich.text import Text
 from renderer import extract_thinking
@@ -23,9 +26,23 @@ from renderer import extract_thinking
 console = Console()
 
 
+class TopBottomBox(Box):
+    """Custom box style with only top and bottom lines for easy copying."""
+    
+    def __init__(self):
+        super().__init__(
+            "    \n"      # top-left, top, top-right, top-vert
+            "    \n"      # mid-left, mid, mid-right, mid-vert
+            "════\n"      # bottom-left, bottom, bottom-right, bottom-vert
+            "    "        # vert-left, vert, vert-right
+        )
+
+
 def render_thinking_block(thinking: str):
     """
-    Render thinking/reasoning block with styled panel.
+    Render thinking/reasoning block with styled panel (no side borders).
+    
+    Uses only top and bottom lines for readability and easy copying.
     
     Args:
         thinking: The thinking text to display
@@ -36,14 +53,17 @@ def render_thinking_block(thinking: str):
         md,
         title="🤔 LLM THINKING",
         expand=False,
-        border_style="blue"
+        border_style="blue",
+        box=TopBottomBox()
     )
     console.print(panel)
 
 
 def render_answer_block(answer: str):
     """
-    Render answer/response block with styled panel.
+    Render answer/response block with styled panel (no side borders).
+    
+    Uses only top and bottom lines for readability and easy copying.
     
     Args:
         answer: The answer text to display
@@ -53,7 +73,8 @@ def render_answer_block(answer: str):
         md,
         title="💬 ANSWER",
         expand=False,
-        border_style="green"
+        border_style="green",
+        box=TopBottomBox()
     )
     console.print(panel)
 
@@ -66,6 +87,7 @@ def render_response_rich(text: str):
     - Styled panels for each section
     - Markdown rendering for content
     - Better visual hierarchy
+    - No side borders (only top/bottom for easy copying)
     
     Args:
         text: Full response text (may include thinking blocks)
@@ -162,7 +184,8 @@ def render_truncated_response_rich(dispatched: Dict[str, Any]):
         md,
         title="⚠️  ANSWER (TRUNCATED)",
         expand=False,
-        border_style="yellow"
+        border_style="yellow",
+        box=TopBottomBox()
     )
     console.print(panel)
     
@@ -189,7 +212,8 @@ def render_unknown_response_rich(dispatched: Dict[str, Any]):
         md,
         title=f"❓ RESPONSE (finish_reason: {finish_reason})",
         expand=False,
-        border_style="cyan"
+        border_style="cyan",
+        box=TopBottomBox()
     )
     console.print(panel)
     console.print()
@@ -215,7 +239,8 @@ def render_thinking_block_with_response(thinking: str, response: str):
             md,
             title="📋 RESPONSE",
             expand=False,
-            border_style="blue"
+            border_style="blue",
+            box=TopBottomBox()
         )
         console.print(panel)
         console.print()

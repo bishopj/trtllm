@@ -9,6 +9,8 @@ Provides styled panels, colors, and better visual hierarchy for:
 - Arguments and instructions
 
 This module can be used instead of tool_display.py for more visually appealing output.
+
+Panels use top/bottom borders only (no side borders) to allow easy copying of text.
 """
 
 import json
@@ -17,6 +19,7 @@ from typing import List, Optional
 from rich.console import Console
 from rich.markdown import Markdown
 from rich.panel import Panel
+from rich.box import Box
 from rich.table import Table
 from rich.text import Text
 from response_handler import ToolCall
@@ -24,6 +27,18 @@ from response_handler import ToolCall
 
 # Global console instance
 console = Console()
+
+
+class TopBottomBox(Box):
+    """Custom box style with only top and bottom lines for easy copying."""
+    
+    def __init__(self):
+        super().__init__(
+            "    \n"      # top-left, top, top-right, top-vert
+            "    \n"      # mid-left, mid, mid-right, mid-vert
+            "════\n"      # bottom-left, bottom, bottom-right, bottom-vert
+            "    "        # vert-left, vert, vert-right
+        )
 
 
 def extract_thinking_from_content(content: Optional[str]) -> tuple[Optional[str], str]:
@@ -90,7 +105,8 @@ def format_tool_call_request_rich(tool_calls: List[ToolCall], content: Optional[
                 md,
                 title="🤔 LLM THINKING",
                 expand=False,
-                border_style="blue"
+                border_style="blue",
+                box=TopBottomBox()
             )
             console.print(panel)
         
@@ -100,7 +116,8 @@ def format_tool_call_request_rich(tool_calls: List[ToolCall], content: Optional[
                 md,
                 title="📋 LLM RESPONSE",
                 expand=False,
-                border_style="blue"
+                border_style="blue",
+                box=TopBottomBox()
             )
             console.print(panel)
     

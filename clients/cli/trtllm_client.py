@@ -31,7 +31,7 @@ except ImportError:
 from client import TRTLLMClient
 
 
-def handle_command(client: TRTLLMClient, command: Command, conversation: Conversation | None = None):
+def handle_command(client: TRTLLMClient, command: Command, conversation: Conversation | None = None, cfg: 'Config' | None = None):
     if command.action == "status":
         result = client.control("GET", "/status")
     elif command.action == "user_template":
@@ -48,14 +48,26 @@ def handle_command(client: TRTLLMClient, command: Command, conversation: Convers
         result_content = command.extra.get("content", "") if command.extra else ""
         conversation.add_tool_result(tool_call_id, result_content)
         result = {"status": "tool_result_added", "call_id": tool_call_id}
+    elif command.action == "pp_on":
+        if cfg:
+            cfg.use_rich = True
+            result = {"status": "pretty_print_enabled"}
+        else:
+            raise ValueError("pp_on command requires config context")
+    elif command.action == "pp_off":
+        if cfg:
+            cfg.use_rich = False
+            result = {"status": "pretty_print_disabled"}
+        else:
+            raise ValueError("pp_off command requires config context")
     else:
         raise ValueError("Unsupported command.")
     return result
 
 
-def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Conversation | None = None) -> None:
+def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Conversation | None = None, cfg: 'Config' | None = None) -> None:
     try:
-        result = handle_command(client, command, conversation)
+        result = handle_command(client, command, conversation, cfg)
     except (requests.RequestException, ValueError):
         try:
             client.control("POST", "/commands", json={"command": text, "outcome": "error"})
@@ -66,7 +78,12 @@ def process_command(client: TRTLLMClient, command: Command, text: str, conversat
         client.control("POST", "/commands", json={"command": text, "outcome": "success"})
     except requests.RequestException as error:
         raise RuntimeError("Command completed, but its history could not be recorded.") from error
-    print(json.dumps(result, indent=2))
+    
+    # For pretty-print commands, don't record to server
+    if command.action in ("pp_on", "pp_off"):
+        print(result.get("status", "done").replace("_", " "))
+    else:
+        print(json.dumps(result, indent=2))
 
 
 def banner(cfg):
@@ -79,6 +96,7 @@ def banner(cfg):
     print(f"Temperature : {cfg.temperature}")
     print(f"Max Tokens  : {cfg.max_tokens}")
     print(f"Thinking    : {cfg.thinking}")
+    print(f"Pretty-Print: {'ON (Rich)' if cfg.use_rich else 'OFF (plain text)'}")
     print()
 
     print("Type 'quit' to exit.")
@@ -88,6 +106,8 @@ def banner(cfg):
     print("  //admin template NAME         - Set admin template")
     print("  //admin log-level LEVEL       - Set log level")
     print("  //tool_result CALL_ID RESULT  - Add tool result to conversation (for testing tool calls)")
+    print("  //pp on                       - Enable Rich formatting (pretty-print)")
+    print("  //pp off                      - Disable Rich formatting (plain text)")
     print()
 
 
@@ -283,7 +303,7 @@ JSON file format (with tool calling):
             try:
                 parsed = command_parser.parse(user_input)
                 if isinstance(parsed, Command):
-                    process_command(client, parsed, user_input, conversation)
+                    process_command(client, parsed, user_input, conversation, cfg)
                     continue
                 if isinstance(parsed, LiteralInput):
                     user_input = parsed.text

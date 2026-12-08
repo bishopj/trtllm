@@ -30,5 +30,6 @@ class Config:
         
         # Enable Rich rendering for enhanced CLI output
         # Set TRTLLM_USE_RICH=false to use plain text rendering
+        # Can be toggled at runtime with //pp on and //pp off commands
         self.use_rich = os.getenv("TRTLLM_USE_RICH", "true").lower() in ("true", "1", "yes")
 

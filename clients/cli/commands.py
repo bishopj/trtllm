@@ -9,7 +9,9 @@ class Command:
         "user_template", 
         "admin_template", 
         "admin_log_level",
-        "tool_result"
+        "tool_result",
+        "pp_on",
+        "pp_off"
     ]
     argument: str | None = None
     extra: dict | None = None
@@ -49,6 +51,12 @@ class SlashCommandParser:
             call_id = parts[1]
             result_content = parts[2] if len(parts) > 2 else ""
             return Command("tool_result", call_id, {"content": result_content})
+        
+        if len(parts) == 2 and parts[0] == "pp" and parts[1] == "on":
+            return Command("pp_on")
+        
+        if len(parts) == 2 and parts[0] == "pp" and parts[1] == "off":
+            return Command("pp_off")
         
         raise ValueError("Unknown or invalid command.")
 
