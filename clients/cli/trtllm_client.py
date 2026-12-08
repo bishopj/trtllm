@@ -335,12 +335,13 @@ JSON file format (with tool calling):
             
             # Render based on response type
             if dispatched["type"] == "tool_call_request":
-                # Show which tools were requested (interactive mode)
+                # Show which tools were requested
                 if interactive:
+                    # Interactive mode: full display with thinking and tool details
                     show_tool_request(llm_response.tool_calls, llm_response.content)
                 else:
-                    # Batch mode: just show compact summary
-                    show_tool_summary(llm_response.tool_calls)
+                    # Batch mode: still show thinking and full tool details for reproducibility
+                    show_tool_request(llm_response.tool_calls, llm_response.content)
             else:
                 # Normal response, truncated, or unknown - use standard renderer
                 render_disp(dispatched)
