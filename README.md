@@ -235,6 +235,69 @@ messages = [
 response2 = client.chat(messages=messages)
 ```
 
+### CLI Client with Tool Definitions
+```bash
+# Interactive mode (keyboard input)
+$ python3 client/trtllm_client.py
+
+> What's the weather in San Francisco?
+[with 1 tool(s)]
+
+(Server responds with tool call)
+
+> //tool_result call_0 72°F and sunny
+(Next turn includes tool result, LLM generates answer)
+```
+
+### Batch Mode: Testing with Prompts File
+```bash
+# Run pre-defined prompts with tool definitions
+$ python3 client/trtllm_client.py --prompts client/prompts/test_prompts_example2.json
+
+Loaded 7 prompts from client/prompts/test_prompts_example2.json
+
+> Solve for x in the equation x + 5 = 10
+Assistant: x = 5
+
+> What is the weather like in San Francisco?
+[with 1 tool(s)]
+Response ended with finish_reason: tool_calls
+Response includes 1 tool call(s)
+
+(No answer shown - waiting for tool result)
+
+> Search for information about machine learning...
+[with 2 tool(s)]
+Response ended with finish_reason: tool_calls
+Response includes 2 tool call(s)
+```
+
+**Prompts File Format** - supports tool definitions and testing:
+```json
+[
+  {"prompt": "What is 2+2?"},
+  {
+    "prompt": "What is the weather in San Francisco?",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get current weather for a location",
+          "parameters": {
+            "type": "object",
+            "properties": {"location": {"type": "string"}},
+            "required": ["location"]
+          }
+        }
+      }
+    ]
+  }
+]
+```
+
+For detailed tool calling workflow explanation, see **TOOL_CALL_WORKFLOW.md** and **TOOL_CALLING_TESTS.md**.
+
 ### Create Complex Messages
 ```bash
 # Using the CLI tool helper
@@ -452,9 +515,11 @@ rm data/conversations.db
 ## 📚 Documentation Index
 
 - **OPENAI_COMPATIBILITY.md** - Full OpenAI API compatibility details
+- **TOOL_CALL_WORKFLOW.md** - Understanding tool call flows and expected behavior
 - **PHASE1_COMPLETION_SUMMARY.md** - Phase 1 (60% → 70%) completion details
 - **PHASE2_PROGRESS.md** - Phase 2 (70% → 80%) implementation notes
 - **CLI_TOOL_SUPPORT.md** - CLI client tool calling examples
+- **TOOL_CALLING_TESTS.md** - Testing tool calling with batch prompts
 - **DATA_STORAGE_GUIDE.md** - Database schema and conversation persistence
 - **ARCHITECTURE_DIAGRAMS.md** - System architecture visuals
 
