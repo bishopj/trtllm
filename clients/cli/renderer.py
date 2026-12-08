@@ -135,20 +135,9 @@ def render_dispatched_response(dispatched: Dict[str, Any]):
     if response_type == "answer":
         render_answer_response(dispatched)
     elif response_type == "tool_call_request":
-        # Note: Tool call rendering is delegated to tool_display module
-        # This just handles the content portion
-        content = dispatched.get("content", "")
-        if content:
-            # Show any reasoning the LLM included
-            thinking, answer = extract_thinking(content)
-            if thinking:
-                print()
-                print("=" * 70)
-                print("LLM REASONING")
-                print("=" * 70)
-                print()
-                print(thinking)
-                print()
+        # Tool call responses are handled by trtllm_client.py via tool_display module
+        # This is a no-op since show_tool_call_request() is called there instead
+        pass
     elif response_type == "truncated":
         render_truncated_response(dispatched)
     else:

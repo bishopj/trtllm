@@ -15,8 +15,48 @@ This module handles:
 """
 
 import json
+import re
 from typing import List, Optional
 from response_handler import ToolCall
+
+
+def extract_thinking_from_content(content: Optional[str]) -> tuple[Optional[str], str]:
+    """
+    Extract thinking blocks from content.
+    
+    Returns:
+        (thinking_text, remaining_content) tuple
+    """
+    if not content:
+        return None, ""
+    
+    text = content.strip()
+    
+    # Match properly formed thinking blocks
+    pattern = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
+    match = pattern.search(text)
+    
+    if match:
+        thinking = match.group(1).strip()
+        remaining = pattern.sub("", text).strip()
+        return thinking, remaining
+    
+    # Handle malformed blocks
+    if "<think>" in text and "</think>" not in text:
+        # Opening tag present but no closing tag (truncated)
+        parts = text.split("<think>", 1)
+        thinking = parts[1].strip()
+        remaining = parts[0].strip()
+        return thinking, remaining
+    
+    if "</think>" in text and "<think>" not in text:
+        # Closing tag present but no opening tag (malformed start)
+        parts = text.split("</think>", 1)
+        thinking = parts[0].strip()
+        remaining = parts[1].strip() if len(parts) > 1 else ""
+        return thinking, remaining
+    
+    return None, text
 
 
 def format_tool_call_request(tool_calls: List[ToolCall], content: Optional[str] = None) -> str:
@@ -24,7 +64,7 @@ def format_tool_call_request(tool_calls: List[ToolCall], content: Optional[str] 
     Format tool call request for display to user.
     
     Shows:
-    - Any reasoning the LLM provided
+    - Any reasoning the LLM provided (extracted from thinking blocks)
     - Which tools are being requested
     - What parameters are needed
     - How to provide results
@@ -38,23 +78,25 @@ def format_tool_call_request(tool_calls: List[ToolCall], content: Optional[str] 
     """
     output = []
     
-    # Show any LLM reasoning if present
-    if content and content.strip():
-        content_clean = content.strip()
-        # Remove thinking tags that might be in content
-        if "<think>" in content_clean.lower():
-            # Extract just the reasoning, not the thinking blocks
-            import re
-            thinking_pattern = re.compile(r"<think>(.*?)</think>", re.DOTALL | re.IGNORECASE)
-            # Remove thinking blocks
-            content_clean = thinking_pattern.sub("", content_clean).strip()
+    # Extract and show any LLM reasoning/thinking
+    if content:
+        thinking, remaining = extract_thinking_from_content(content)
         
-        if content_clean:
+        if thinking:
             output.append("=" * 70)
-            output.append("LLM REASONING")
+            output.append("LLM THINKING")
             output.append("=" * 70)
             output.append("")
-            output.append(content_clean)
+            output.append(thinking)
+            output.append("")
+        
+        # Also show any remaining content if it's not just the thinking
+        if remaining and remaining.strip():
+            output.append("=" * 70)
+            output.append("LLM RESPONSE")
+            output.append("=" * 70)
+            output.append("")
+            output.append(remaining)
             output.append("")
     
     # Show tool calls requested
@@ -106,14 +148,20 @@ def format_tool_results_summary(tool_calls: List[ToolCall]) -> str:
     Format summary of tool calls for inline display.
     
     Used in compact/inline mode (e.g., logging, batch mode).
+    Shows tool name with key arguments for quick readability.
     
     Returns:
-        Single line summary like: "Tools: get_weather(call_0), search(call_1)"
+        Single line summary like: "Tools: get_weather(location=San Francisco), search(query=AI)"
     """
-    tools_str = ", ".join(
-        f"{tc.name}({tc.id})" 
-        for tc in tool_calls
-    )
+    tools_parts = []
+    for tc in tool_calls:
+        args_str = ", ".join(f"{k}={json.dumps(v)}" for k, v in tc.arguments.items())
+        if args_str:
+            tools_parts.append(f"{tc.name}({args_str})")
+        else:
+            tools_parts.append(tc.name)
+    
+    tools_str = ", ".join(tools_parts)
     return f"Tools: {tools_str}"
 
 
