@@ -108,38 +108,52 @@ The CLI client uses a modular, extensible architecture suitable for both CLI and
 **Response Pipeline:**
 1. **client.py** - Sends requests, returns `LLMResponse` object
 2. **response_handler.py** - Parses responses, dispatches by `finish_reason`
-3. **tool_display.py** - Formats and displays tool calls (separate from rendering)
-4. **renderer.py** - Renders answers, thinking, truncated responses
+3. **tool_display.py** / **rich_tool_display.py** - Formats and displays tool calls (separate from rendering)
+4. **renderer.py** / **rich_renderer.py** - Renders answers, thinking, truncated responses
+
+**Rendering Modes:**
+- **Plain Text (Default)** - `renderer.py` and `tool_display.py` - Clean, simple output for scripts
+- **Rich (Enhanced)** - `rich_renderer.py` and `rich_tool_display.py` - Styled panels, colors, markdown
+  - Set `TRTLLM_USE_RICH=true` (default) to enable Rich rendering
+  - Set `TRTLLM_USE_RICH=false` to use plain text
+  - Automatic fallback to plain text if Rich unavailable
 
 **Key Design Patterns:**
 - Separation of concerns: parsing, handling, displaying are distinct
 - Extensible: Register handlers for new finish_reason types
 - Reusable: Web server can use same response_handler and tool_display modules
 - Testable: Each module can be tested independently
+- Swappable renderers: Both plain text and Rich versions available
 
-**Example: Tool Call Display**
+**Example: Tool Call Display (Rich Mode)**
 
-When `finish_reason = "tool_calls"`, the pipeline:
-1. Parses tool_calls array from API response
-2. Routes to tool_call handler (not normal renderer)
-3. Displays formatted request with:
-   - Which tools are requested
-   - What parameters they need
-   - How to provide results
+When `finish_reason = "tool_calls"`, the Rich pipeline produces:
 
 ```
-TOOL CALLS REQUESTED
+╭────────────────── 🤔 LLM THINKING ───────────────────╮
+│ The user is asking about the weather. I have a       │
+│ get_weather tool that can provide this information. │
+╰───────────────────────────────────────────────────────╯
 
-[1] get_weather
-    Call ID: call_0
-    Arguments: {"location": "San Francisco"}
+🔧 TOOL CALLS REQUESTED
+════════════════════════════════════════
 
-NEXT STEPS
-To provide a result:
-  //tool_result call_0 72°F and sunny
+ [1] get_weather
+ Call ID: call_0
+ Arguments:
+   {
+     "location": "San Francisco, CA",
+     "unit": "fahrenheit"
+   }
+
+📝 NEXT STEPS
+════════════════════════════════════════
+
+To provide a result for get_weather(call_0):
+//tool_result call_0 <result>
 ```
 
-See **ARCHITECTURE_RESPONSE_HANDLING.md** for detailed design documentation.
+See **PHASE_2_IMPROVEMENTS.md** for detailed architecture and **ARCHITECTURE_RESPONSE_HANDLING.md** for design documentation.
 
 ---
 

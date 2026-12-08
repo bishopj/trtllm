@@ -10,7 +10,7 @@
 - Thinking blocks now extracted and displayed separately
 
 ## Phase 2B: Enhanced Tool Call Display ✅ COMPLETE
-**Status**: Done (latest changes)
+**Status**: Done (commit: 3454771)
 **Improvements**:
 1. **Display LLM thinking blocks with tool calls**
    - When LLM decides to call tools, show why (the thinking)
@@ -26,25 +26,48 @@
      ```
    - Much more informative for understanding what the LLM will do
 
-## Phase 2C: Rich Markdown Rendering (PLANNED)
+## Phase 2C: Rich Markdown Rendering ✅ COMPLETE
+**Status**: Done (commit: 553e434)
 **Purpose**: Enhance CLI readability with styled markdown
-**What to add**:
-- Use Rich library for syntax-highlighted output
-- Render markdown headers with colors
-- Render tables with borders
-- Render code blocks with syntax highlighting
-- Render lists with bullets/icons
 
-**Files to update**:
-- `tool_display.py`: Use `rich.markdown.Markdown` for content display
-- `renderer.py`: Use Rich for thinking/answer sections
-- `requirements.txt`: Add `rich` dependency
+**What was added**:
+- `rich_renderer.py`: Rich-based response rendering with styled panels and colors
+- `rich_tool_display.py`: Rich-based tool call display with enhanced formatting
+- Configuration option `use_rich` in config.py (default: true)
+- Graceful fallback if Rich unavailable
 
-**Expected benefits**:
-- Better visual hierarchy for sections
-- Easier to scan long responses
-- Tables render properly formatted
-- Code blocks highlighted
+**Features**:
+- Styled panels for thinking blocks (blue), answers (green), tools (yellow)
+- Markdown rendering with proper formatting
+- Color-coded sections for better visual hierarchy
+- Rich tables for tool arguments
+- Emoji indicators (🤔 thinking, 💬 answer, 🔧 tools, 📝 steps)
+- Automatic detection and fallback to plain text
+
+**Configuration**:
+```bash
+TRTLLM_USE_RICH=true      # Enable Rich rendering (default)
+TRTLLM_USE_RICH=false     # Disable, use plain text
+```
+
+**Example output**:
+```
+╭────────────────── 🤔 LLM THINKING ───────────────────╮
+│ The user is asking about the weather. I have a       │
+│ get_weather tool that can provide this information. │
+╰───────────────────────────────────────────────────────╯
+
+🔧 TOOL CALLS REQUESTED
+════════════════════════════════════════
+
+ [1] get_weather
+ Call ID: call_0
+ Arguments:
+   {
+     "location": "San Francisco, CA",
+     "unit": "fahrenheit"
+   }
+```
 
 ## Phase 2D: Web Client Foundation (PLANNED)
 **Purpose**: Create web API layer for browser access
@@ -66,46 +89,51 @@
 - Web server imports and uses same modules
 - Both share response parsing/display logic
 
-## Implementation Priority
+## Implementation Status
 
-1. **Phase 2B** (DONE) - Improves debugging visibility immediately
-2. **Phase 2C** (NEXT) - Makes CLI output visually appealing
-3. **Phase 2D** (AFTER C) - Enables web browser access
+✅ **Phase 2A** - Modular response handling pipeline
+✅ **Phase 2B** - Enhanced tool call display with thinking/arguments
+✅ **Phase 2C** - Rich markdown rendering for beautiful CLI output
+⏳ **Phase 2D** - Web client foundation (NEXT)
 
-## Technical Notes
+## Technical Details
 
-### Tool Call Response Format
-When `finish_reason="tool_calls"`:
-- Extract thinking from `<think>...</think>` blocks
-- Display LLM's reasoning to user
-- Show all tool arguments (not just call_id)
-- Provide instructions for tool result input
-- Store thinking block in conversation for context
+### Rich Rendering Pipeline
+1. Response arrives from LLM
+2. ResponseDispatcher routes by finish_reason
+3. If Rich enabled, use rich_renderer/rich_tool_display
+4. Otherwise fall back to plain text renderer
+5. All logic reusable for web client (just format as JSON)
 
-### Markdown Rendering Strategy
-Phase 2C will add Rich:
-```python
-from rich.markdown import Markdown
-from rich.console import Console
+### Modular Architecture Benefits
+- Both CLI and web can reuse `response_handler.py` and `tool_display.py`
+- Display layer is separate from parsing layer
+- Each renderer can be swapped independently
+- No breaking changes to existing code
 
-console = Console()
-response_text = "## Heading\n\nSome *bold* text"
-console.print(Markdown(response_text))
-```
-
-### Reusability Across Clients
-Both CLI and web benefit from modular design:
-- `response_handler.py` - Used by both
-- `tool_display.py` - Used by both
-- `renderer.py` - CLI specific (has text formatting)
-- Web would have `web_renderer.py` (JSON output)
-
-## Testing Checklist
+### Testing Checklist
 
 - [x] Tool calls display with arguments
 - [x] Thinking blocks shown with tool calls
 - [x] Normal responses work (extract thinking)
 - [x] Batch mode shows compact summary
 - [x] Interactive mode shows full details
-- [ ] Rich markdown rendering (Phase 2C)
+- [x] Rich markdown rendering with panels
+- [x] Rich fallback to plain text
+- [x] Color-coded sections
+- [x] Emoji indicators
 - [ ] Web server endpoints (Phase 2D)
+- [ ] WebSocket streaming (Phase 2D)
+
+## Next Steps
+
+**Phase 2D - Web Client**:
+1. Create FastAPI server
+2. Implement `/chat` endpoint (JSON I/O)
+3. Implement `/v1/models` endpoint
+4. Add WebSocket for streaming
+5. Create basic HTML UI
+6. Test integration with existing tools
+
+**Estimated timeline**: 1-2 hours for basic web server
+
