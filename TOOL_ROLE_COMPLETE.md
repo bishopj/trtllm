@@ -376,8 +376,6 @@ git commit -m "Implement OpenAI tool role support with validation
 - Create comprehensive test suite (29 unit tests)
 - All tests passing ✓
 - Improves compatibility from 65% to 70%
-- Fully backward compatible
-
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+- Fully backward compatible"
 ```
 
