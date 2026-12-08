@@ -91,21 +91,41 @@ class Conversation:
 
         return text
 
-    def add_assistant(self, text):
+    def add_assistant(self, llm_response):
         """
-        Add assistant response, repairing and removing thinking blocks and other extraneous content.
+        Add assistant response from LLMResponse object.
+        
+        Handles both normal responses and tool call requests.
         
         Process:
-        1. Repair any malformed thinking blocks (ensure balanced tags)
-        2. Extract thinking blocks and store separately
-        3. Remove any assistant labels from the start of the content
-        4. Remove any leading quotation marks and newlines from the content
-        5. Store answer portion as content, thinking as thinking field
-        6. If no content remains, store a placeholder "[No answer content]"
+        1. If finish_reason="tool_calls": store tool_calls, don't store thinking
+        2. If finish_reason="stop": repair and remove thinking blocks, store answer
+        3. Extract thinking blocks and store separately for debugging
+        4. Store any tool_calls for multi-turn workflows
         
-        The thinking field is stored for debugging but excluded from
-        messages sent back to the LLM.
+        Args:
+            llm_response: LLMResponse object from client.chat()
         """
+        from response_handler import LLMResponse
+        
+        # Handle tool call requests (don't process thinking here)
+        if llm_response.finish_reason == "tool_calls":
+            # For tool calls, we store the tool_calls but don't store the content
+            # (which typically contains reasoning or is empty)
+            self.messages.append(
+                {
+                    "role": "assistant",
+                    "content": llm_response.content if llm_response.content else "[Tool call requested]",
+                    "tool_calls": [tc.to_dict() for tc in llm_response.tool_calls],
+                    "finish_reason": "tool_calls",
+                    "thinking": None
+                }
+            )
+            return
+        
+        # Handle normal responses (finish_reason="stop" or others)
+        text = llm_response.content
+        
         # First repair to ensure complete tags
         repaired_text = repair_thinking_block(text)
         
@@ -129,13 +149,17 @@ class Conversation:
             clean_content
         )
 
-        self.messages.append(
-                {
-                "role": "assistant",
-                "content": clean_content if clean_content else "[No answer content]",
-                "thinking": thinking_content if thinking_content else None
-            }
-        )
+        message = {
+            "role": "assistant",
+            "content": clean_content if clean_content else "[No answer content]",
+            "thinking": thinking_content if thinking_content else None
+        }
+        
+        # Add tool_calls if present (for multi-turn tool workflows)
+        if llm_response.tool_calls:
+            message["tool_calls"] = [tc.to_dict() for tc in llm_response.tool_calls]
+
+        self.messages.append(message)
 
     def clear(self):
 

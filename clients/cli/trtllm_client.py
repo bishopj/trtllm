@@ -16,7 +16,9 @@ import requests
 from commands import Command, CommandParser, LiteralInput, SlashCommandParser
 from config import Config
 from conversation import Conversation
-from renderer import render_response
+from renderer import render_response, render_dispatched_response
+from response_handler import parse_response, dispatch_response
+from tool_display import show_tool_call_request, show_tool_call_summary
 
 from client import TRTLLMClient
 
@@ -285,14 +287,28 @@ JSON file format (with tool calling):
 
         try:
 
-            reply = client.chat(
+            llm_response = client.chat(
                 conversation.get_messages(),
                 tools=current_tools
             )
 
-            conversation.add_assistant(reply)
+            # Store response in conversation (handles both normal and tool_call responses)
+            conversation.add_assistant(llm_response)
 
-            render_response(reply)
+            # Dispatch response to appropriate handler
+            dispatched = dispatch_response(llm_response)
+            
+            # Render based on response type
+            if dispatched["type"] == "tool_call_request":
+                # Show which tools were requested (interactive mode)
+                if interactive:
+                    show_tool_call_request(llm_response.tool_calls, llm_response.content)
+                else:
+                    # Batch mode: just show compact summary
+                    show_tool_call_summary(llm_response.tool_calls)
+            else:
+                # Normal response, truncated, or unknown - use standard renderer
+                render_dispatched_response(dispatched)
 
         except (requests.RequestException, ConnectionError, TimeoutError, ValueError, RuntimeError) as ex:
 

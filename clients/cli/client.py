@@ -8,6 +8,7 @@ import requests
 from urllib.parse import urlsplit, urlunsplit
 from logger_config import get_logger
 from identity import load_user_id
+from response_handler import LLMResponse
 
 logger = get_logger(__name__)
 
@@ -38,7 +39,7 @@ class TRTLLMClient:
 
     def chat(self, messages, tools=None):
         """
-        Send messages to LLM, excluding thinking and internal fields.
+        Send messages to LLM, returning structured response.
         
         The messages may contain:
         - 'thinking' field (for debugging/logging) - excluded from payload
@@ -52,6 +53,13 @@ class TRTLLMClient:
         Args:
             messages: List of message dicts
             tools: Optional list of tool definitions in OpenAI format
+            
+        Returns:
+            LLMResponse object containing:
+            - content: Text response from LLM
+            - finish_reason: "stop", "tool_calls", "length", etc.
+            - tool_calls: List of ToolCall objects if finish_reason="tool_calls"
+            - raw_response: Original API response dict (for debugging)
         """
         
         payload_messages = []
@@ -109,18 +117,17 @@ class TRTLLMClient:
             json.dumps(data, indent=2)
         )
 
-        choice = data["choices"][0]
-        reply = choice["message"].get("content", "")
-        finish_reason = choice.get("finish_reason", "unknown")
-        tool_calls = choice["message"].get("tool_calls", [])
+        # Parse into structured LLMResponse
+        llm_response = LLMResponse.from_api_response(data)
         
-        logger.debug(f"Finish reason: {finish_reason}")
-        if finish_reason != "stop":
-            logger.info(f"Response ended with finish_reason: {finish_reason}")
+        # Log details
+        logger.debug(f"Finish reason: {llm_response.finish_reason}")
+        if llm_response.finish_reason != "stop":
+            logger.info(f"Response ended with finish_reason: {llm_response.finish_reason}")
         
-        if tool_calls:
-            logger.info(f"Response includes {len(tool_calls)} tool call(s)")
-            for tc in tool_calls:
-                logger.debug(f"  Tool call: {tc.get('id')} -> {tc['function']['name']}")
+        if llm_response.tool_calls:
+            logger.info(f"Response includes {len(llm_response.tool_calls)} tool call(s)")
+            for tc in llm_response.tool_calls:
+                logger.debug(f"  Tool call: {tc.id} -> {tc.name}")
 
-        return reply
+        return llm_response
