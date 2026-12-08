@@ -10,6 +10,7 @@ import argparse
 import json
 import unicodedata
 from pathlib import Path
+from typing import Optional
 
 import requests
 
@@ -31,7 +32,7 @@ except ImportError:
 from client import TRTLLMClient
 
 
-def handle_command(client: TRTLLMClient, command: Command, conversation: Conversation | None = None, cfg: 'Config' | None = None):
+def handle_command(client: TRTLLMClient, command: Command, conversation: Optional[Conversation] = None, cfg: Optional[Config] = None):
     if command.action == "status":
         result = client.control("GET", "/status")
     elif command.action == "user_template":
@@ -65,7 +66,7 @@ def handle_command(client: TRTLLMClient, command: Command, conversation: Convers
     return result
 
 
-def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Conversation | None = None, cfg: 'Config' | None = None) -> None:
+def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Optional[Conversation] = None, cfg: Optional[Config] = None) -> None:
     try:
         result = handle_command(client, command, conversation, cfg)
     except (requests.RequestException, ValueError):
@@ -184,7 +185,7 @@ def load_prompts_from_json(filepath: str) -> list:
     )
 
 
-def main(command_parser: CommandParser | None = None):
+def main(command_parser: Optional[CommandParser] = None):
     parser = argparse.ArgumentParser(
         description="TRT-LLM Developer Test Harness",
         formatter_class=argparse.RawDescriptionHelpFormatter,

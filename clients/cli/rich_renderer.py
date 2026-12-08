@@ -30,11 +30,24 @@ class TopBottomBox(Box):
     """Custom box style with only top and bottom lines for easy copying."""
     
     def __init__(self):
+        # Format: 8 lines of 4 characters each (left, horiz, cross, right)
+        # Line 0: top
+        # Line 1: top-divider
+        # Line 2: head row
+        # Line 3: head divider
+        # Line 4: mid row
+        # Line 5: mid divider  
+        # Line 6: foot row
+        # Line 7: bottom
         super().__init__(
-            "    \n"      # top-left, top, top-right, top-vert
-            "    \n"      # mid-left, mid, mid-right, mid-vert
-            "════\n"      # bottom-left, bottom, bottom-right, bottom-vert
-            "    "        # vert-left, vert, vert-right
+            "════\n"      # Line 0: top-left, top, top-divider, top-right
+            "    \n"      # Line 1: (not used for top-only box)
+            "    \n"      # Line 2: head row (no sides)
+            "    \n"      # Line 3: (not used)
+            "    \n"      # Line 4: mid row (no sides)
+            "    \n"      # Line 5: (not used)
+            "    \n"      # Line 6: foot row (no sides)
+            "════"        # Line 7: bottom-left, bottom, bottom-divider, bottom-right
         )
 
 

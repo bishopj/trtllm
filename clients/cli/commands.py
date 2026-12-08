@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal, Protocol, Optional, Union
 
 
 @dataclass(frozen=True)
@@ -13,8 +13,8 @@ class Command:
         "pp_on",
         "pp_off"
     ]
-    argument: str | None = None
-    extra: dict | None = None
+    argument: Optional[str] = None
+    extra: Optional[dict] = None
 
 
 @dataclass(frozen=True)
@@ -23,11 +23,11 @@ class LiteralInput:
 
 
 class CommandParser(Protocol):
-    def parse(self, text: str) -> Command | LiteralInput: ...
+    def parse(self, text: str) -> Union[Command, LiteralInput]: ...
 
 
 class SlashCommandParser:
-    def parse(self, text: str) -> Command | LiteralInput:
+    def parse(self, text: str) -> Union[Command, LiteralInput]:
         if text.startswith("////"):
             return LiteralInput(text[2:])
         if not text.startswith("//"):

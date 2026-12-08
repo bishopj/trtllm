@@ -2,9 +2,10 @@ import os
 import tempfile
 from pathlib import Path
 from uuid import uuid4
+from typing import Optional
 
 
-def load_user_id(configured: str | None, data_dir: str) -> str:
+def load_user_id(configured: Optional[str], data_dir: str) -> str:
     if configured:
         return configured
     directory = Path(data_dir)
