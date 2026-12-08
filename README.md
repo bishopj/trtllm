@@ -2,7 +2,9 @@
 
 A production-ready OpenAI-compatible API server for TensorRT-LLM inference with a conversational CLI client. Designed for efficient deployment on DGXOS/Spark machines with comprehensive tool calling support.
 
-**Current OpenAI Compatibility:** 80% (Phases 1-2 Complete)
+**Current OpenAI Compatibility:** 80% (Phases 1-2 Complete)  
+**Last Updated:** 2026-12-08  
+**Next Phase:** Phase 3A - Web Client (or Phase 3 - Streaming if prioritized)
 
 ---
 
@@ -95,9 +97,9 @@ python3 client/trtllm_client.py
 - Full backward compatibility with non-tool requests
 
 ### Not Yet Implemented
-- SSE streaming (`stream: true` parameter)
-- Streaming tool calls
-- Streaming finish_reason detection
+- SSE streaming (`stream: true` parameter) - **🏳️ DEFERRED to Phase 3** (requires significant architectural changes)
+- Batch endpoints - Not required for core inference
+- Embeddings - Separate model type requirement
 
 ---
 
@@ -521,12 +523,15 @@ rm data/conversations.db
 |---------|--------|-------|-------|
 | POST /v1/chat/completions | ✅ | - | Full OpenAI format |
 | GET /v1/models | ✅ | - | Lists available models |
-| Accurate finish_reason | ✅ | 1 | stop, length, tool_calls |
+| Accurate finish_reason | ✅ | - | stop, length, tool_calls |
 | Tool role support | ✅ | 1 | Multi-turn workflows |
 | Tool definitions | ✅ | 2 | tools parameter support |
 | Tool call parsing | ✅ | 2 | Extracts from responses |
 | tool_calls format | ✅ | 2 | OpenAI-compatible array |
-| SSE Streaming | 🏳️ | 3 | Planned, not implemented |
+| Rich/Markdown CLI | ✅ | 2 | Enhanced terminal display |
+| SSE Streaming | 🏳️ | 3 | Deferred - not critical |
+| Batch Endpoints | 🏳️ | - | Not required |
+| Embeddings | 🏳️ | - | Different model type |
 
 **Overall Compatibility: 80%**
 
@@ -552,19 +557,28 @@ rm data/conversations.db
 
 ## 🚀 Next Steps / Roadmap
 
-### Phase 3: SSE Streaming (80% → 85%)
+### Phase 3A: Web Client (Recommended Next Phase)
+- Browser-based UI for chat interface
+- Reuses existing response_handler and tool_display modules
+- WebSocket or polling for real-time updates
+- Estimated: 20-30 hours
+- Recommended if web interface needed
+
+### Phase 3: SSE Streaming (Alternative - 🏳️ DEFERRED)
 - Implement `stream: true` parameter support
 - Server-Sent Events response format
 - Streaming tool calls parsing
 - Streaming finish_reason detection
+- **Why deferred:** Requires significant architectural changes (async buffering, event streaming). Core functionality complete without it. Prioritize based on business needs.
 
 ### Future Enhancements
-- API key authentication
-- Rate limiting
-- Logging and monitoring
+- Actual tool execution backend (currently shows requests only)
+- API key authentication and rate limiting
 - Multi-model support
-- Batch inference
 - Cost tracking for tool calls
+- Batch operations (asynchronous job queue)
+
+For detailed roadmap, see **ROADMAP.md**
 
 ---
 

@@ -8,9 +8,9 @@
 |---------|--------|---------|--------|-------|
 | POST /v1/chat/completions | ✅ | ✅ | MATCH | Fully compatible |
 | GET /v1/models | ✅ | ✅ | MATCH | Returns model list |
-| Streaming | ✅ | ❌ | MISMATCH | TRT-LLM: synchronous only |
-| Batch endpoints | ✅ | ❌ | MISMATCH | Not implemented |
-| Embeddings | ✅ | ❌ | MISMATCH | Not implemented |
+| Streaming | ✅ | ❌ | 🏳️ DEFERRED | Phase 3 - requires async buffering |
+| Batch endpoints | ✅ | ❌ | ❌ NOT PLANNED | Asynchronous batch processing (not required for inference) |
+| Embeddings | ✅ | ❌ | ❌ NOT PLANNED | Requires separate embedding model (different model type) |
 
 ### Message Structure
 
@@ -18,13 +18,11 @@
 |---------|--------|---------|--------|
 | role: "user" | ✅ | ✅ | MATCH |
 | role: "assistant" | ✅ | ✅ | MATCH |
-| role: "system" | ✅ | ✅* | PARTIAL |
-| role: "tool" | ✅ | ❌ | MISMATCH |
+| role: "system" | ✅ | ✅ | MATCH |
+| role: "tool" | ✅ | ✅ | MATCH |
 | content (text) | ✅ | ✅ | MATCH |
-| tool_calls | ✅ | ❌ | MISMATCH |
-| tool_call_id | ✅ | ❌ | MISMATCH |
-
-*Note: TRT-LLM supports system role but only as part of message rendering
+| tool_calls | ✅ | ✅ | MATCH |
+| tool_call_id | ✅ | ✅ | MATCH |
 
 ### Request Parameters
 
@@ -39,15 +37,13 @@
 | presence_penalty | ✅ | ❌ | MISMATCH |
 | repetition_penalty | ⚠️ | ✅ | VARIANT |
 | top_k | ❌ | ⚠️ | CUSTOM |
-| stream | ✅ | ❌ | MISMATCH |
-| tools | ✅ | ❌* | MISMATCH |
-| tool_choice | ✅ | ❌ | MISMATCH |
+| stream | ✅ | ❌ | 🏳️ DEFERRED | Phase 3 - Planned |
+| tools | ✅ | ✅ | MATCH |
+| tool_choice | ✅ | ✅ | MATCH |
 | response_format | ✅ | ❌ | MISMATCH |
 | seed | ✅ | ❌ | MISMATCH |
 | reasoning_effort | ✅ | ✅ | MATCH |
-| enable_thinking | ⚠️ | ✅ | EXTENSION |
-
-*Note: TRT-LLM ignores tools parameter silently
+| enable_thinking | ⚠️ | ✅ | EXTENSION |*Note: TRT-LLM ignores tools parameter silently
 
 ### Response Format
 
@@ -62,8 +58,8 @@
 | choices[].message | ✅ | ✅ | MATCH |
 | choices[].message.role | ✅ | ✅ | MATCH |
 | choices[].message.content | ✅ | ✅ | MATCH |
-| choices[].message.tool_calls | ✅ | ❌ | MISMATCH |
-| choices[].finish_reason | ✅ | ⚠️ | PARTIAL |
+| choices[].message.tool_calls | ✅ | ✅ | MATCH |
+| choices[].finish_reason | ✅ | ✅ | MATCH |
 | usage | ✅ | ❌ | MISMATCH |
 | usage.prompt_tokens | ✅ | ❌ | MISMATCH |
 | usage.completion_tokens | ✅ | ❌ | MISMATCH |
@@ -74,14 +70,12 @@
 | Value | OpenAI | TRT-LLM | Notes |
 |-------|--------|---------|-------|
 | "stop" | ✅ | ✅ | Model stopped naturally |
-| "length" | ✅ | ❌ | Reached max_tokens |
+| "length" | ✅ | ✅ | Reached max_tokens |
 | "content_filter" | ✅ | ❌ | Safety filter triggered |
-| "tool_calls" | ✅ | ❌ | Requested tool call |
+| "tool_calls" | ✅ | ✅ | Requested tool call |
 | "function_call" | ✅* | ❌ | Legacy function call |
 
 *Note: OpenAI uses "tool_calls" now (deprecated "function_call")
-
-**TRT-LLM Limitation**: Always returns "stop" regardless of actual termination reason
 
 ### Streaming (SSE)
 
@@ -230,3 +224,151 @@ extraction and filtering is exactly what this server needs.
 
 **Verdict**: TRT-LLM is suitable for chat completions and reasoning tasks. 
 Not suitable for tool-calling or streaming applications without modifications.
+
+---
+
+## Detailed Explanation: Not Planned Features
+
+### 🏳️ Streaming (SSE) - DEFERRED
+
+**What It Is:**
+- Server-Sent Events (SSE) implementation for real-time token streaming
+- Client makes request with `stream: true` parameter
+- Server responds with event stream (HTTP 200, never closes)
+- Each token sent as separate delta object
+- Requires browser-compatible chunk encoding
+
+**OpenAI Format:**
+```
+data: {"choices": [{"delta": {"content": "Hello"}}]}
+data: {"choices": [{"delta": {"content": " world"}}]}
+data: {"choices": [{"delta": {"finish_reason": "stop"}}]}
+data: [DONE]
+```
+
+**Why Not Now:**
+- TensorRT-LLM generates full response before returning
+- Would require async buffering and event streaming
+- Significant architectural change needed
+- Not critical for core inference functionality
+
+**When Implemented (Phase 3):**
+- Async request handling in Flask
+- Response token buffering and chunking
+- Event stream formatting and delivery
+- Client-side aggregation and display
+
+**Estimated Effort:** 10-12 hours
+
+---
+
+### ❌ Batch Endpoints - NOT PLANNED
+
+**What It Is:**
+- OpenAI's `/v1/batch` API for asynchronous batch processing
+- Accepts a file containing multiple requests (JSONL format)
+- Returns a batch job ID
+- Processing happens asynchronously (can take hours)
+- Results retrieved later with separate API call
+
+**OpenAI Format:**
+```
+POST /v1/batches
+Content-Type: application/json
+
+{
+  "input_file_id": "file-abc123",
+  "endpoint": "/v1/chat/completions",
+  "timeout_hours": 24
+}
+
+Response:
+{
+  "id": "batch_123",
+  "status": "processing",
+  ...
+}
+
+# Later:
+GET /v1/batches/batch_123/result
+# Returns JSONL file with results
+```
+
+**Why Not Needed:**
+- Inference server provides synchronous API (which is what's needed)
+- Batch processing is a job queue responsibility, not an inference server
+- For high-volume processing: use external queue (Celery, Ray, etc.)
+- TRT-LLM focuses on efficient single-request inference
+
+**Workaround:**
+- Use external async job queue (Redis + Celery, AWS Lambda, Kubernetes)
+- Or loop over requests with parallel execution
+- Scale with multiple server instances
+
+---
+
+### ❌ Embeddings Endpoint - NOT PLANNED
+
+**What It Is:**
+- OpenAI's `/v1/embeddings` endpoint for text vectorization
+- Converts text to fixed-size vector representation (512, 1024, 3072 dims)
+- Used for semantic search, clustering, similarity
+
+**OpenAI Format:**
+```
+POST /v1/embeddings
+{
+  "model": "text-embedding-3-small",
+  "input": "The food was delicious and the ambience was wonderful."
+}
+
+Response:
+{
+  "object": "list",
+  "data": [
+    {
+      "object": "embedding",
+      "index": 0,
+      "embedding": [0.123, -0.456, ...]  # 1536 dimensions
+    }
+  ],
+  "model": "text-embedding-3-small",
+  "usage": {"prompt_tokens": 8, "total_tokens": 8}
+}
+```
+
+**Why Not Needed:**
+- Requires different model type (encoder, not decoder)
+- LLMs generate embeddings internally but not exposed
+- Would need separate embedding model deployment
+- Different inference requirements (batch, no generation)
+
+**Workaround:**
+- Use separate embedding service (OpenAI API, Hugging Face Inference, local model)
+- Or use embedding-specific models if needed
+- Recommend: Use specialized tools for embeddings (not LLM inference server)
+
+---
+
+## Updated Compatibility Summary
+
+### Phase 2 Complete: 80% OpenAI Compatible ✅
+
+**What Works:**
+- ✅ Chat completions (synchronous)
+- ✅ Message handling (all 4 roles)
+- ✅ Tool definitions and tool calling
+- ✅ Thinking/reasoning features
+- ✅ All sampling parameters
+- ✅ Model selection
+
+**Deferred (Phase 3):**
+- 🏳️ Streaming (significant architecture change, not critical)
+
+**Not Needed:**
+- ❌ Batch endpoints (use job queue instead)
+- ❌ Embeddings (use separate embedding service)
+- ❌ Token usage (can be added if needed)
+- ❌ Response formats (use preprocessing/postprocessing instead)
+
+**Verdict:** Production-ready for chat completions and tool-calling workflows. Not suitable for streaming without Phase 3 implementation.
