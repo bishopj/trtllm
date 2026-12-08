@@ -1,5 +1,7 @@
+import json
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from time import perf_counter
 from typing import Any, Callable, Literal, Mapping, Protocol
@@ -58,6 +60,87 @@ class Message(BaseModel):
         return self
 
 
+class ToolDefinition(BaseModel):
+    """OpenAI tool definition format."""
+    type: Literal["function"]
+    function: dict[str, Any]
+
+
+class ToolCall(BaseModel):
+    """Parsed tool call from response."""
+    id: str
+    type: Literal["function"] = "function"
+    function: dict[str, str]  # name and arguments
+
+
+def parse_tool_calls(response_text: str) -> list[ToolCall]:
+    """
+    Extract tool calls from response text.
+    
+    Expects format:
+    <tool_call>
+    <function=function_name>
+    <parameter=param_name>value</parameter>
+    ...
+    </function>
+    </tool_call>
+    
+    Or simplified format without parameters.
+    """
+    tool_calls = []
+    call_id = 0
+    
+    # Match <tool_call>...</tool_call> blocks
+    pattern = r'<tool_call>\s*(.*?)\s*</tool_call>'
+    matches = re.finditer(pattern, response_text, re.DOTALL)
+    
+    for match in matches:
+        content = match.group(1).strip()
+        
+        # Extract function name
+        func_match = re.search(r'<function=([^>]+)>', content)
+        if not func_match:
+            continue
+        
+        func_name = func_match.group(1).strip()
+        
+        # Extract parameters
+        parameters = {}
+        param_pattern = r'<parameter=([^>]+)>\s*(.*?)\s*</parameter>'
+        param_matches = re.finditer(param_pattern, content, re.DOTALL)
+        
+        for param_match in param_matches:
+            param_name = param_match.group(1).strip()
+            param_value = param_match.group(2).strip()
+            parameters[param_name] = param_value
+        
+        # Build arguments JSON
+        try:
+            arguments_json = json.dumps(parameters)
+        except (TypeError, ValueError):
+            arguments_json = json.dumps({})
+        
+        tool_calls.append(ToolCall(
+            id=f"call_{call_id}",
+            type="function",
+            function={
+                "name": func_name,
+                "arguments": arguments_json
+            }
+        ))
+        call_id += 1
+    
+    return tool_calls
+
+
+def extract_content_without_tool_calls(response_text: str) -> str:
+    """Remove tool call blocks from response text, preserving other content."""
+    pattern = r'<tool_call>\s*.*?\s*</tool_call>'
+    result = re.sub(pattern, '', response_text, flags=re.DOTALL).strip()
+    return result if result else None
+
+
+
 class ChatCompletionRequest(SamplingOverrides):
     model_config = ConfigDict(extra="forbid")
     
@@ -66,6 +149,8 @@ class ChatCompletionRequest(SamplingOverrides):
     template: str | None = None
     enable_thinking: StrictBool | None = None
     reasoning_effort: ReasoningEffort | None = None
+    tools: list[ToolDefinition] | None = None
+    tool_choice: Literal["auto", "none"] | str | None = None
 
     @model_validator(mode="after")
     def validate_thinking_settings(self):
@@ -78,6 +163,17 @@ class ChatCompletionRequest(SamplingOverrides):
             raise ValueError(
                 "A reasoning_effort cannot be set when enable_thinking is false."
             )
+        
+        # Validate tool_choice if tools are provided
+        if self.tools and self.tool_choice:
+            if self.tool_choice not in ("auto", "none"):
+                # Check if it's a valid function name
+                valid_names = {tool.function.get("name") for tool in self.tools}
+                if self.tool_choice not in valid_names:
+                    raise ValueError(
+                        f"tool_choice '{self.tool_choice}' does not match any tool name."
+                    )
+        
         return self
 
 
@@ -206,12 +302,18 @@ def create_app(
             enable_thinking = generation_cfg["expose_thinking"]
         template_effort = "xhigh" if reasoning_effort == "high" else reasoning_effort
 
+        # Convert tool definitions to dict format for template
+        tools_for_template = None
+        if req.tools:
+            tools_for_template = [tool.model_dump() for tool in req.tools]
+
         prompt = request.app.state.prompt_renderer.render(
             [m.model_dump() for m in req.messages],
             template_name,
             add_generation_prompt=True,
             enable_thinking=enable_thinking,
             reasoning_effort=template_effort,
+            tools=tools_for_template,
         )
         response_data = svc.generate(
             prompt,
@@ -221,6 +323,16 @@ def create_app(
         # Extract text and finish_reason from response
         response_text = response_data["text"]
         finish_reason = response_data["finish_reason"]
+        
+        # Parse tool calls from response
+        tool_calls_list = parse_tool_calls(response_text)
+        
+        # Extract content without tool call markers
+        content = extract_content_without_tool_calls(response_text)
+        
+        # Set finish_reason to "tool_calls" if tool calls were detected
+        if tool_calls_list:
+            finish_reason = "tool_calls"
 
         if conversation_id is not None:
             try:
@@ -235,16 +347,28 @@ def create_app(
             except ConversationNotFound:
                 raise HTTPException(404, "Conversation not found.") from None
 
+        # Build response message
+        message: dict[str, Any] = {
+            "role": "assistant",
+        }
+        
+        # Add content if present (may be None if only tool calls)
+        if content:
+            message["content"] = content
+        else:
+            message["content"] = None
+        
+        # Add tool_calls if present
+        if tool_calls_list:
+            message["tool_calls"] = [tc.model_dump() for tc in tool_calls_list]
+
         return {
             "id": "chatcmpl-local",
             "object": "chat.completion",
             "choices": [
                 {
                     "index": 0,
-                    "message": {
-                        "role": "assistant",
-                        "content": response_text
-                    },
+                    "message": message,
                     "finish_reason": finish_reason
                 }
             ]
