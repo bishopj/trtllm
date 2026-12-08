@@ -1,7 +1,94 @@
 [
-  "Solve for x in the equation x + 5 = 10",
-  "What is 2+2?",
-  "What is artificial intelligence?",
-  "Explain quantum computing in simple terms",
-  "What are the top 3 programming languages?"
+  {
+    "prompt": "Solve for x in the equation x + 5 = 10",
+    "category": "basic"
+  },
+  {
+    "prompt": "What is 2+2?",
+    "category": "basic"
+  },
+  {
+    "prompt": "What is artificial intelligence?",
+    "category": "general"
+  },
+  {
+    "prompt": "Explain quantum computing in simple terms",
+    "category": "general"
+  },
+  {
+    "prompt": "What are the top 3 programming languages?",
+    "category": "general"
+  },
+  {
+    "prompt": "What is the weather like in San Francisco?",
+    "category": "tool_calling",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_weather",
+          "description": "Get the current weather for a specified location",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "type": "string",
+                "description": "The city and state, e.g. San Francisco, CA"
+              },
+              "unit": {
+                "type": "string",
+                "enum": ["celsius", "fahrenheit"],
+                "description": "Temperature unit preference"
+              }
+            },
+            "required": ["location"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "prompt": "Search for information about machine learning and also find articles about deep learning",
+    "category": "tool_calling",
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "search",
+          "description": "Search for information on the web",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "The search query"
+              },
+              "max_results": {
+                "type": "integer",
+                "description": "Maximum number of results to return (default: 5)"
+              }
+            },
+            "required": ["query"]
+          }
+        }
+      },
+      {
+        "type": "function",
+        "function": {
+          "name": "calculator",
+          "description": "Perform mathematical calculations",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "expression": {
+                "type": "string",
+                "description": "Mathematical expression to evaluate"
+              }
+            },
+            "required": ["expression"]
+          }
+        }
+      }
+    ]
+  }
 ]

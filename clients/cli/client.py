@@ -36,7 +36,7 @@ class TRTLLMClient:
         result = self.control("POST", "/conversations", json={"type": "chat"})
         self.conversation_id = result["id"]
 
-    def chat(self, messages):
+    def chat(self, messages, tools=None):
         """
         Send messages to LLM, excluding thinking and internal fields.
         
@@ -48,6 +48,10 @@ class TRTLLMClient:
         
         Only role, content, and tool_call_id are sent to the LLM.
         Tool role messages must have tool_call_id set.
+        
+        Args:
+            messages: List of message dicts
+            tools: Optional list of tool definitions in OpenAI format
         """
         
         payload_messages = []
@@ -73,6 +77,10 @@ class TRTLLMClient:
             "temperature": self.config.temperature,
             "max_tokens": self.config.max_tokens
         }
+        
+        # Add tools if provided
+        if tools:
+            payload["tools"] = tools
         
         logger.debug("Sending payload to LLM")
         import json

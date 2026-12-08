@@ -105,19 +105,25 @@ def sanitize_input(text: str) -> str:
     return text
 
 
-def load_prompts_from_json(filepath: str) -> list[str]:
+def load_prompts_from_json(filepath: str) -> list:
     """
     Load prompts from a JSON file.
     
-    Supports two formats:
+    Supports three formats:
     1. Simple array of strings: ["prompt1", "prompt2", ...]
     2. Array of objects with 'prompt' field: [{"prompt": "text"}, ...]
+    3. Array with optional 'tools' field: [{"prompt": "text", "tools": [...]}, ...]
+    
+    Returns list of dicts with:
+    - 'prompt': string (required)
+    - 'tools': list of tool defs (optional)
+    - Other metadata fields preserved
     
     Args:
         filepath: Path to JSON file
         
     Returns:
-        List of prompt strings
+        List of dicts with 'prompt' and optional 'tools'
         
     Raises:
         FileNotFoundError: If file doesn't exist
@@ -132,17 +138,19 @@ def load_prompts_from_json(filepath: str) -> list[str]:
     with open(path, "r") as f:
         data = json.load(f)
     
-    # Handle array of strings
+    # Handle array of strings - convert to dict format
     if isinstance(data, list) and len(data) > 0:
         if isinstance(data[0], str):
-            return data
+            return [{"prompt": item} for item in data]
         elif isinstance(data[0], dict) and "prompt" in data[0]:
-            return [item["prompt"] for item in data]
+            # Already in dict format, return as-is
+            return data
     
     raise ValueError(
         "JSON must be either: "
         "1) Array of strings: [\"prompt1\", \"prompt2\"] "
-        "2) Array of objects: [{\"prompt\": \"text\"}, ...]"
+        "2) Array of objects: [{\"prompt\": \"text\"}, ...] "
+        "3) With tools: [{\"prompt\": \"text\", \"tools\": [...]}, ...]"
     )
 
 
@@ -166,6 +174,29 @@ JSON file format (with metadata):
       {"prompt": "What is 2+2?"},
       {"prompt": "Solve x + 5 = 10"},
       {"prompt": "What is AI?"}
+    ]
+
+JSON file format (with tool calling):
+    [
+      {
+        "prompt": "What is the weather?",
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "description": "Get weather for a location",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "location": {"type": "string"}
+                },
+                "required": ["location"]
+              }
+            }
+          }
+        ]
+      }
     ]
         """
     )
@@ -209,12 +240,22 @@ JSON file format (with metadata):
     while True:
 
         # Get input from appropriate source
+        current_tools = None
         if interactive:
             user_input = input("> ").strip()
         else:
             try:
-                user_input = next(input_source).strip()
+                prompt_item = next(input_source)
+                # Handle both string and dict formats
+                if isinstance(prompt_item, str):
+                    user_input = prompt_item.strip()
+                    current_tools = None
+                else:
+                    user_input = prompt_item.get("prompt", "").strip()
+                    current_tools = prompt_item.get("tools")
                 print(f"> {user_input}")
+                if current_tools:
+                    print(f"[with {len(current_tools)} tool(s)]")
             except StopIteration:
                 print()
                 print("All prompts processed.")
@@ -245,7 +286,8 @@ JSON file format (with metadata):
         try:
 
             reply = client.chat(
-                conversation.get_messages()
+                conversation.get_messages(),
+                tools=current_tools
             )
 
             conversation.add_assistant(reply)
