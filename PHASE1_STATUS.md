@@ -141,9 +141,7 @@ git commit -m "Implement OpenAI tool role support with validation
 - Update existing tests for dict signature
 - Create comprehensive test suite (29/29 passing)
 - Improves compatibility from 65% to 70%
-- Fully backward compatible
-
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+- Fully backward compatible"
 ```
 
 ### Add Documentation
