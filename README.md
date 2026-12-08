@@ -101,6 +101,48 @@ python3 client/trtllm_client.py
 
 ---
 
+## 🏗️ CLI Architecture (Modular Design)
+
+The CLI client uses a modular, extensible architecture suitable for both CLI and future web clients:
+
+**Response Pipeline:**
+1. **client.py** - Sends requests, returns `LLMResponse` object
+2. **response_handler.py** - Parses responses, dispatches by `finish_reason`
+3. **tool_display.py** - Formats and displays tool calls (separate from rendering)
+4. **renderer.py** - Renders answers, thinking, truncated responses
+
+**Key Design Patterns:**
+- Separation of concerns: parsing, handling, displaying are distinct
+- Extensible: Register handlers for new finish_reason types
+- Reusable: Web server can use same response_handler and tool_display modules
+- Testable: Each module can be tested independently
+
+**Example: Tool Call Display**
+
+When `finish_reason = "tool_calls"`, the pipeline:
+1. Parses tool_calls array from API response
+2. Routes to tool_call handler (not normal renderer)
+3. Displays formatted request with:
+   - Which tools are requested
+   - What parameters they need
+   - How to provide results
+
+```
+TOOL CALLS REQUESTED
+
+[1] get_weather
+    Call ID: call_0
+    Arguments: {"location": "San Francisco"}
+
+NEXT STEPS
+To provide a result:
+  //tool_result call_0 72°F and sunny
+```
+
+See **ARCHITECTURE_RESPONSE_HANDLING.md** for detailed design documentation.
+
+---
+
 ## 🔧 Setup & Installation
 
 ### Prerequisites
@@ -516,6 +558,7 @@ rm data/conversations.db
 
 - **OPENAI_COMPATIBILITY.md** - Full OpenAI API compatibility details
 - **TOOL_CALL_WORKFLOW.md** - Understanding tool call flows and expected behavior
+- **ARCHITECTURE_RESPONSE_HANDLING.md** - Modular response handling pipeline design
 - **PHASE1_COMPLETION_SUMMARY.md** - Phase 1 (60% → 70%) completion details
 - **PHASE2_PROGRESS.md** - Phase 2 (70% → 80%) implementation notes
 - **CLI_TOOL_SUPPORT.md** - CLI client tool calling examples
