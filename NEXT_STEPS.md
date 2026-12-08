@@ -1,7 +1,7 @@
 # Next Steps: Implementation Planning
 
-You've asked what changes are needed to implement 4 missing features. I've created detailed roadmaps for all of them. Here's what to do next.
-
+ALL FEATURES DISCUSSED HERE ARE NOW IMPLEMNTED EXCEPT STREAMING
+THIS PAGE WILL BE UPDATED WITH A NEW FORWARD PLAN SOON
 ---
 
 ## 📚 Documentation Created
@@ -45,9 +45,9 @@ You've asked what changes are needed to implement 4 missing features. I've creat
 
 | Feature | Changes Needed | Effort | Blocker? | Priority |
 |---------|---|---|---|---|
-| **Accurate finish_reason** | Detect token count vs max_tokens; extract from TRT-LLM if available | 3-4h | ❌ | 🟢 High |
-| **Tool Role Support** | Add "tool" to Message model; update template for tool messages | 3-4h | ❌ | 🟢 High |
-| **Tool Calls** | Add tools parameter; parse `<tool_call>` blocks; extract tool_calls array | 7-9h | ❌ | 🟡 Medium |
+| **Accurate finish_reason** | Detect token count vs max_tokens; extract from TRT-LLM if available | 3-4h | ❌ | 🟢 High -Done|
+| **Tool Role Support** | Add "tool" to Message model; update template for tool messages | 3-4h | ❌ | 🟢 High -Done|
+| **Tool Calls** | Add tools parameter; parse `<tool_call>` blocks; extract tool_calls array | 7-9h | ❌ | 🟡 Medium -Done|
 | **SSE Streaming** | Implement StreamingResponse; format OpenAI SSE events; **investigate TRT-LLM streaming support** | 2-8h | ⚠️ **YES** | 🔴 Low |
 
 ---
@@ -128,23 +128,23 @@ print(dir(result.outputs[0]))  # What fields?
 ## 📋 Implementation Checklist
 
 ### Quick Start (This Week)
-- [ ] Read IMPLEMENTATION_ROADMAP.md sections 1 & 2 (finish_reason & tool role)
-- [ ] Identify one to start with (recommend: finish_reason first, 3-4h)
-- [ ] Follow code changes in IMPLEMENTATION_ROADMAP.md
-- [ ] Test with commands in IMPLEMENTATION_ROADMAP.md
-- [ ] Move to second feature when first passes tests
+- [x] Read IMPLEMENTATION_ROADMAP.md sections 1 & 2 (finish_reason & tool role)
+- [x] Identify one to start with (recommend: finish_reason first, 3-4h)
+- [x] Follow code changes in IMPLEMENTATION_ROADMAP.md
+- [x] Test with commands in IMPLEMENTATION_ROADMAP.md
+- [x] Move to second feature when first passes tests
 
 ### Full Implementation (Next 2 Weeks)
-- [ ] Complete Phase 1 (finish_reason + tool role)
-- [ ] Complete Phase 2 (tool calls)
-- [ ] Investigate TRT-LLM streaming (Phase 3 decision)
+- [x] Complete Phase 1 (finish_reason + tool role)
+- [x] Complete Phase 2 (tool calls)
+- [x] Investigate TRT-LLM streaming (Phase 3 decision)
 - [ ] Based on investigation, decide: real or fake streaming
 
 ### Testing as You Go
-- [ ] Use `curl` commands in FEATURE_CHECKLIST.md
-- [ ] Verify finish_reason values with `jq '.choices[0].finish_reason'`
-- [ ] Test tool calls with multi-turn conversations
-- [ ] Test streaming with `curl -N` (no buffering)
+- [x] Use `curl` commands in FEATURE_CHECKLIST.md
+- [x] Verify finish_reason values with `jq '.choices[0].finish_reason'`
+- [x] Test tool calls with multi-turn conversations
+- [x] Test streaming with `curl -N` (no buffering)
 
 ---
 
@@ -206,25 +206,25 @@ Total                   4 files            ~115 lines
 
 ## 🎓 Key Insights
 
-### finish_reason (3-4h, Easy)
+### finish_reason (3-4h, Easy) COMPLETE
 - **Why first**: No dependencies, quick win
 - **What changes**: 1 function + 1 response field
 - **Blocker**: None
 - **Impact**: Unlocks accurate termination detection
 
-### tool_role (3-4h, Easy)
+### tool_role (3-4h, Easy) COMPLETE
 - **Why second**: Prerequisite for tool_calls
 - **What changes**: Message model + template
 - **Blocker**: None
 - **Impact**: Infrastructure for tool support
 
-### tool_calls (7-9h, Medium)
+### tool_calls (7-9h, Medium) COMPLETE
 - **Why third**: Now has prerequisites
 - **What changes**: Request model + parsing + response assembly
 - **Blocker**: None (but requires tool_role first)
 - **Impact**: Full OpenAI tool calling
 
-### streaming (2-8h, Hard)
+### streaming (2-8h, Hard) DEFERED
 - **Why last**: Needs investigation first
 - **What changes**: StreamingResponse + SSE formatting
 - **Blocker**: ⚠️ Depends on TRT-LLM streaming support
@@ -252,20 +252,20 @@ Total                   4 files            ~115 lines
 ## ❓ Questions Answered
 
 **Q: Which feature should I implement first?**
-A: finish_reason (3-4 hours, no dependencies)
+A: finish_reason (3-4 hours, no dependencies) COMPLETE
 
 **Q: Can I implement tool_calls without tool_role?**
-A: Technically yes, but tool_role is prerequisite for proper message handling
+A: Technically yes, but tool_role is prerequisite for proper message handling COMPLETE
 
 **Q: What's blocking streaming?**
-A: Needs to know if TensorRT-LLM supports token-level output during generation
+A: Needs to know if TensorRT-LLM supports token-level output during generation DEFERED
 
 **Q: How much time total to 80% compatibility?**
-A: 13-17 hours over 1-2 weeks (finish_reason + tool_role + tool_calls)
+A: 13-17 hours over 1-2 weeks (finish_reason + tool_role + tool_calls) COMPLETE
 
 **Q: Can I do these in parallel?**
-A: Yes! finish_reason and tool_role are independent (do both same day)
+A: Yes! finish_reason and tool_role are independent (do both same day) COMPLETE
 
 **Q: What if TRT-LLM doesn't support streaming?**
-A: Can still do fake streaming (tokenize + chunk), but adds complexity
+A: Can still do fake streaming (tokenize + chunk), but adds complexity DEFERED
 
