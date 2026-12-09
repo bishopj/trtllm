@@ -8,6 +8,7 @@ from typing import Any, Generator
 from uuid import uuid4
 
 from history_repository import ConversationNotFound
+from db_migrations import MigrationManager
 
 
 def _now() -> str:
@@ -25,6 +26,8 @@ class SQLiteHistoryRepository:
             pass
         else:
             os.close(fd)
+        
+        # Initialize database schema (creates tables if needed)
         with self._connection() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS conversations (
@@ -48,6 +51,10 @@ class SQLiteHistoryRepository:
                     user_id TEXT PRIMARY KEY, template TEXT NOT NULL
                 );
             """)
+        
+        # Apply any pending migrations (Phase 3A: multimodal support)
+        migration_manager = MigrationManager(path)
+        migration_manager.apply_migrations()
 
     @contextmanager
     def _connection(self) -> Generator[sqlite3.Connection, None, None]:
@@ -90,16 +97,30 @@ class SQLiteHistoryRepository:
             if row is None:
                 return None
             rows = db.execute(
-                "SELECT created_at, messages, response, metadata FROM interactions "
-                "WHERE conversation_id = ? AND user_id = ? ORDER BY id",
+                """SELECT created_at, messages, response, metadata, content_blocks, has_images, image_count 
+                   FROM interactions 
+                   WHERE conversation_id = ? AND user_id = ? ORDER BY id""",
                 (conversation_id, user_id),
             ).fetchall()
         result = dict(row)
-        result["interactions"] = [
-            {"created_at": r["created_at"], "messages": json.loads(r["messages"]),
-             "response": r["response"], "metadata": json.loads(r["metadata"])}
-            for r in rows
-        ]
+        result["interactions"] = []
+        
+        for r in rows:
+            interaction = {
+                "created_at": r["created_at"],
+                "messages": json.loads(r["messages"]),
+                "response": r["response"],
+                "metadata": json.loads(r["metadata"]),
+                "has_images": bool(r["has_images"]),
+                "image_count": r["image_count"] or 0,
+            }
+            
+            # Include content_blocks if present (Phase 3A multimodal support)
+            if r["content_blocks"]:
+                interaction["content_blocks"] = json.loads(r["content_blocks"])
+            
+            result["interactions"].append(interaction)
+        
         return result
 
     def delete_conversation(self, user_id: str, conversation_id: str) -> bool:
@@ -112,13 +133,48 @@ class SQLiteHistoryRepository:
 
     def add_interaction(
         self, user_id: str, conversation_id: str, messages: list[dict[str, Any]],
-        response: str, metadata: dict[str, Any],
+        response: str, metadata: dict[str, Any], content_blocks: list[dict[str, Any]] | None = None,
     ) -> None:
+        """
+        Add interaction to conversation with optional multimodal content blocks.
+        
+        Args:
+            user_id: User identifier
+            conversation_id: Conversation identifier
+            messages: List of message dicts (kept for backward compatibility)
+            response: LLM response text
+            metadata: Interaction metadata
+            content_blocks: Optional structured content (Phase 3A: images + text)
+        """
         with self._connection() as db:
+            # Analyze content blocks for image tracking
+            has_images = False
+            image_count = 0
+            
+            if content_blocks:
+                for block in content_blocks:
+                    if block.get('type') == 'image_url' or 'image_url' in block:
+                        has_images = True
+                        image_count += 1
+            
+            # Insert interaction with multimodal support
             cursor = db.execute(
-                "INSERT INTO interactions (conversation_id, user_id, created_at, messages, response, metadata) "
-                "SELECT id, user_id, ?, ?, ?, ? FROM conversations WHERE id = ? AND user_id = ?",
-                (_now(), json.dumps(messages), response, json.dumps(metadata), conversation_id, user_id),
+                """INSERT INTO interactions 
+                   (conversation_id, user_id, created_at, messages, response, metadata, 
+                    content_blocks, has_images, image_count) 
+                   SELECT id, user_id, ?, ?, ?, ?, ?, ?, ? 
+                   FROM conversations WHERE id = ? AND user_id = ?""",
+                (
+                    _now(),
+                    json.dumps(messages),
+                    response,
+                    json.dumps(metadata),
+                    json.dumps(content_blocks) if content_blocks else None,
+                    has_images,
+                    image_count,
+                    conversation_id,
+                    user_id
+                ),
             )
             if cursor.rowcount != 1:
                 raise ConversationNotFound

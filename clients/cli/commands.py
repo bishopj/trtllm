@@ -11,7 +11,8 @@ class Command:
         "admin_log_level",
         "tool_result",
         "pp_on",
-        "pp_off"
+        "pp_off",
+        "image"
     ]
     argument: Optional[str] = None
     extra: Optional[dict] = None
@@ -32,31 +33,50 @@ class SlashCommandParser:
             return LiteralInput(text[2:])
         if not text.startswith("//"):
             return LiteralInput(text)
-        parts = text[2:].split(maxsplit=2)
+        parts = text[2:].split(maxsplit=1)
         
         if parts == ["status"]:
             return Command("status")
         
-        if len(parts) == 2 and parts[0] == "template":
-            return Command("user_template", parts[1])
+        if len(parts) >= 2 and parts[0] == "template":
+            # Format: //template NAME
+            remaining = parts[1].split(maxsplit=1)
+            return Command("user_template", remaining[0])
         
-        if len(parts) == 3 and parts[:2] == ["admin", "template"]:
-            return Command("admin_template", parts[2])
-        
-        if len(parts) == 3 and parts[:2] == ["admin", "log-level"]:
-            return Command("admin_log_level", parts[2].upper())
+        if len(parts) >= 2 and parts[0] == "admin":
+            admin_parts = parts[1].split(maxsplit=1)
+            if len(admin_parts) >= 2 and admin_parts[0] == "template":
+                return Command("admin_template", admin_parts[1])
+            if len(admin_parts) >= 2 and admin_parts[0] == "log-level":
+                return Command("admin_log_level", admin_parts[1].upper())
         
         if len(parts) >= 2 and parts[0] == "tool_result":
             # Format: //tool_result <call_id> [<result_content...>]
-            call_id = parts[1]
-            result_content = parts[2] if len(parts) > 2 else ""
+            tool_parts = parts[1].split(maxsplit=1)
+            call_id = tool_parts[0]
+            result_content = tool_parts[1] if len(tool_parts) > 1 else ""
             return Command("tool_result", call_id, {"content": result_content})
         
-        if len(parts) == 2 and parts[0] == "pp" and parts[1] == "on":
-            return Command("pp_on")
+        if len(parts) >= 2 and parts[0] == "pp":
+            pp_parts = parts[1].split(maxsplit=1)
+            if pp_parts[0] == "on":
+                return Command("pp_on")
+            if pp_parts[0] == "off":
+                return Command("pp_off")
         
-        if len(parts) == 2 and parts[0] == "pp" and parts[1] == "off":
-            return Command("pp_off")
+        if len(parts) >= 2 and parts[0] == "image":
+            # Format: //image <question> <image_path>
+            # Question can be "What is this?" and path can be "photo.jpg"
+            # We need to find where question ends and path begins
+            # Heuristic: last space-separated token is likely the path
+            remaining = parts[1].split()
+            if len(remaining) >= 2:
+                image_path = remaining[-1]
+                question = " ".join(remaining[:-1])
+                return Command("image", question, {"path": image_path})
+            elif len(remaining) == 1:
+                # Only image path given, no question
+                return Command("image", "", {"path": remaining[0]})
         
         raise ValueError("Unknown or invalid command.")
 

@@ -1,0 +1,42 @@
+container:
+  name: trtllm-phi2b
+
+service:
+  name: phi2b
+  host: 0.0.0.0
+  port: 9002
+  api_prefix: /v1
+
+model:
+  name: phi-2b
+  path: /workspace/models/base/phi-2b
+  chat_templates:
+    default: chat_template.jinja
+    phi: phi_template.jinja
+  default_chat_template: default
+  
+  # Phi 2B capabilities - text only (no tool calling, no multimodal)
+  capabilities:
+    text:
+      enabled: true
+      description: "Text input and output"
+    tool_calling:
+      enabled: false
+      description: "Not supported in Phi 2B"
+    multimodal:
+      enabled: false
+      description: "Not supported in Phi 2B"
+
+runtime:
+  max_batch_size: 8
+
+storage:
+  sqlite_path: /workspace/trtllm/data/server/trtllm.db
+
+generation:
+  max_tokens: 1024
+  temperature: 0.7
+  top_p: 0.95
+  repetition_penalty: 1.0
+  expose_thinking: false
+  reasoning_effort: null

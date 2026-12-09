@@ -6,3 +6,18 @@ pyyaml
 jinja2
 python-multipart
 httpx
+# CLI client dependencies (rich formatting, image support, http requests)
+requests>=2.32.0
+rich>=13.0.0
+pillow>=13.0.0
+
+# NOTE: tensorrt_llm is NOT listed here because it's provided by NVIDIA's
+# official TensorRT-LLM container image. This requirements.txt is for the
+# application server dependencies (FastAPI, Uvicorn, etc).
+#
+# To run the server with real model inference:
+#   1. Use NVIDIA's official TensorRT-LLM container (RECOMMENDED)
+#   2. OR install tensorrt-llm from PyPI (may have issues on ARM64)
+#   3. OR use a mock implementation for API testing
+#
+# See TENSORRT_DEPENDENCY_INFO.md for details

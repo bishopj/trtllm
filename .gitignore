@@ -4,8 +4,9 @@
 *.pyo
 
 # Virtual environments
-.venv/
-venv/
+**/.venv/
+**/venv/
+**/server_venv/
 
 # Runtime data
 data/server/*

@@ -45,7 +45,7 @@ class TRTLLMClient:
         - 'thinking' field (for debugging/logging) - excluded from payload
         - 'tool_call_id' field (for tool role messages) - included in payload
         - 'role': one of "user", "assistant", "tool"
-        - 'content': message text
+        - 'content': message text (string) OR multimodal content blocks (array)
         
         Only role, content, and tool_call_id are sent to the LLM.
         Tool role messages must have tool_call_id set.
@@ -73,9 +73,12 @@ class TRTLLMClient:
             if msg["role"] == "tool" and msg.get("tool_call_id"):
                 payload_msg["tool_call_id"] = msg["tool_call_id"]
             
-            # Ensure content is not empty for user/assistant
+            # For user/assistant with text content, add newline if not empty or not multimodal
+            # Note: multimodal messages have content as list, text messages have content as string
             if msg["role"] in ("user", "assistant") and payload_msg["content"]:
-                payload_msg["content"] = payload_msg["content"] + "\n"
+                # Only append newline if content is a string (not multimodal array)
+                if isinstance(payload_msg["content"], str):
+                    payload_msg["content"] = payload_msg["content"] + "\n"
             
             payload_messages.append(payload_msg)
 
@@ -131,3 +134,70 @@ class TRTLLMClient:
                 logger.debug(f"  Tool call: {tc.id} -> {tc.name}")
 
         return llm_response
+
+    def chat_with_image(self, text: str, image_path: str, tools=None):
+        """
+        Send a text question with an image to the LLM.
+        
+        Supports OpenAI-compatible multimodal format with structured content blocks.
+        Image is encoded as base64 data URL for transmission.
+        
+        Args:
+            text: Question or instruction for the image
+            image_path: Path to local image file (jpg, png, gif, webp)
+            tools: Optional list of tool definitions in OpenAI format
+            
+        Returns:
+            LLMResponse object containing structured response
+            
+        Raises:
+            ImageValidationError: If image file is invalid or unsupported
+            ImageProcessingError: If image encoding fails
+        """
+        from image_utils import build_multimodal_message
+        
+        # Build multimodal message with text and image
+        message = build_multimodal_message(text, image_path)
+        
+        logger.debug(f"Sending multimodal message with image: {image_path}")
+        
+        # Send to LLM
+        return self.chat([message], tools=tools)
+    
+    def chat_with_images(self, text: str, image_paths: list, tools=None):
+        """
+        Send a text question with multiple images to the LLM.
+        
+        Supports OpenAI-compatible multimodal format with structured content blocks.
+        Images are encoded as base64 data URLs for transmission.
+        
+        Args:
+            text: Question or instruction for the images
+            image_paths: List of paths to local image files
+            tools: Optional list of tool definitions in OpenAI format
+            
+        Returns:
+            LLMResponse object containing structured response
+            
+        Raises:
+            ImageValidationError: If any image file is invalid or unsupported
+            ImageProcessingError: If image encoding fails
+        """
+        from image_utils import create_text_content_block, create_image_content_block
+        
+        # Build content blocks with text and images
+        content_blocks = [create_text_content_block(text)]
+        
+        for image_path in image_paths:
+            content_blocks.append(create_image_content_block(image_path))
+            logger.debug(f"Added image to message: {image_path}")
+        
+        message = {
+            "role": "user",
+            "content": content_blocks
+        }
+        
+        logger.debug(f"Sending multimodal message with {len(image_paths)} image(s)")
+        
+        # Send to LLM
+        return self.chat([message], tools=tools)

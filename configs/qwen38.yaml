@@ -14,6 +14,21 @@ model:
     chromix: qwen-3.8-chromix+froggerick.v2-medium-default.jinja
     qwen: chat_template.jinja
   default_chat_template: chromix
+  capabilities:
+    text:
+      enabled: true
+      description: "Text input and output"
+    tool_calling:
+      enabled: true
+      description: "OpenAI-compatible tool calling"
+      requires_format: "openai_tools"
+    multimodal:
+      enabled: true
+      type: "vision"
+      description: "Single image analysis (Qwen 3.8B multimodal)"
+      image_formats: ["jpeg", "png", "webp", "gif"]
+      max_image_size_mb: 20
+      max_images_per_request: 1
 
 runtime:
   max_batch_size: 8
@@ -28,5 +43,4 @@ generation:
   repetition_penalty: 1.05
   expose_thinking: true
   reasoning_effort: null
-
 

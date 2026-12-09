@@ -67,6 +67,44 @@ class ServiceConfig(BaseModel):
     api_prefix: str = Field(min_length=1)
 
 
+class CapabilityConfig(BaseModel):
+    """Base model for capability configuration"""
+    model_config = ConfigDict(extra="allow")  # Allow extra fields for capability-specific properties
+    
+    enabled: StrictBool = True
+
+
+class TextCapability(CapabilityConfig):
+    """Text input/output capability"""
+    model_config = ConfigDict(extra="forbid")
+    
+    description: str = "Text input and output"
+
+
+class ToolCallingCapability(CapabilityConfig):
+    """Tool calling capability"""
+    description: str = "OpenAI-compatible tool calling"
+    requires_format: str = "openai_tools"
+
+
+class MultimodalCapability(CapabilityConfig):
+    """Multimodal input capability (images, audio, etc)"""
+    type: str = Field(default="vision")  # vision, audio, etc
+    image_formats: list[str] = Field(default=["jpeg", "png", "webp"])
+    max_image_size_mb: PositiveInt = 20
+    max_images_per_request: PositiveInt = 1
+    description: str = "Multimodal vision input support"
+
+
+class CapabilitiesConfig(BaseModel):
+    """Model capabilities configuration"""
+    model_config = ConfigDict(extra="allow")  # Allow any capability flags
+    
+    text: TextCapability = Field(default_factory=TextCapability)
+    tool_calling: ToolCallingCapability | None = None
+    multimodal: MultimodalCapability | None = None
+
+
 class ModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -74,6 +112,7 @@ class ModelConfig(BaseModel):
     path: str = Field(min_length=1)
     chat_templates: dict[str, str]
     default_chat_template: str
+    capabilities: CapabilitiesConfig = Field(default_factory=CapabilitiesConfig)
 
     @model_validator(mode="after")
     def validate_templates(self):

@@ -20,6 +20,7 @@ from conversation import Conversation
 from renderer import render_response, render_dispatched_response
 from response_handler import parse_response, dispatch_response
 from tool_display import show_tool_call_request, show_tool_call_summary
+from image_utils import validate_image_file, get_image_dimensions
 
 # Import Rich renderers if available
 try:
@@ -61,12 +62,48 @@ def handle_command(client: TRTLLMClient, command: Command, conversation: Optiona
             result = {"status": "pretty_print_disabled"}
         else:
             raise ValueError("pp_off command requires config context")
+    elif command.action == "image":
+        if not conversation:
+            raise ValueError("image command requires conversation context")
+        # Handle image command: //image <question> <image_path>
+        question = command.argument or ""
+        image_path = command.extra.get("path", "") if command.extra else ""
+        
+        if not image_path:
+            raise ValueError("Image path is required. Format: //image <question> <image_path>")
+        
+        # Validate the image file
+        try:
+            validate_image_file(image_path)
+        except Exception as e:
+            raise ValueError(f"Image validation failed: {e}")
+        
+        # Get image metadata
+        try:
+            width, height = get_image_dimensions(image_path)
+            file_size = Path(image_path).stat().st_size
+            result = {
+                "status": "image_command",
+                "question": question,
+                "image_path": image_path,
+                "width": width,
+                "height": height,
+                "size_bytes": file_size
+            }
+        except Exception as e:
+            raise ValueError(f"Failed to get image metadata: {e}")
     else:
         raise ValueError("Unsupported command.")
     return result
 
 
-def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Optional[Conversation] = None, cfg: Optional[Config] = None) -> None:
+def process_command(client: TRTLLMClient, command: Command, text: str, conversation: Optional[Conversation] = None, cfg: Optional[Config] = None) -> Optional[dict]:
+    """
+    Process a command and return the result.
+    
+    Returns the command result dict if it's an image command (to be handled by caller),
+    otherwise handles output and returns None.
+    """
     try:
         result = handle_command(client, command, conversation, cfg)
     except (requests.RequestException, ValueError):
@@ -80,11 +117,17 @@ def process_command(client: TRTLLMClient, command: Command, text: str, conversat
     except requests.RequestException as error:
         raise RuntimeError("Command completed, but its history could not be recorded.") from error
     
-    # For pretty-print commands, don't record to server
+    # Image command returns to caller for special handling
+    if command.action == "image":
+        return result
+    
+    # For pretty-print commands, show status message
     if command.action in ("pp_on", "pp_off"):
         print(result.get("status", "done").replace("_", " "))
     else:
         print(json.dumps(result, indent=2))
+    
+    return None
 
 
 def banner(cfg):
@@ -107,6 +150,7 @@ def banner(cfg):
     print("  //admin template NAME         - Set admin template")
     print("  //admin log-level LEVEL       - Set log level")
     print("  //tool_result CALL_ID RESULT  - Add tool result to conversation (for testing tool calls)")
+    print("  //image <question> <path>     - Ask a question about an image")
     print("  //pp on                       - Enable Rich formatting (pretty-print)")
     print("  //pp off                      - Disable Rich formatting (plain text)")
     print()
@@ -304,8 +348,49 @@ JSON file format (with tool calling):
             try:
                 parsed = command_parser.parse(user_input)
                 if isinstance(parsed, Command):
-                    process_command(client, parsed, user_input, conversation, cfg)
-                    continue
+                    if parsed.action == "image":
+                        # Handle image command specially
+                        image_result = process_command(client, parsed, user_input, conversation, cfg)
+                        if image_result:
+                            # Display image metadata
+                            print(f"Image: {image_result['image_path']}")
+                            print(f"  Dimensions: {image_result['width']}x{image_result['height']}")
+                            print(f"  Size: {image_result['size_bytes'] / 1024:.1f} KB")
+                            if image_result['question']:
+                                print(f"  Question: {image_result['question']}")
+                            print()
+                            
+                            # Build multimodal message and add to conversation
+                            from image_utils import build_multimodal_message
+                            multimodal_message = build_multimodal_message(
+                                image_result['question'],
+                                image_result['image_path']
+                            )
+                            # Manually add to conversation (instead of using add_user)
+                            conversation.messages.append(multimodal_message)
+                            
+                            # Send multimodal message
+                            try:
+                                llm_response = client.chat(
+                                    conversation.get_messages(),
+                                    tools=None
+                                )
+                                conversation.add_assistant(llm_response)
+                                
+                                # Render response
+                                dispatched = dispatch_response(llm_response)
+                                use_rich_renderer = cfg.use_rich and RICH_AVAILABLE
+                                render_disp = render_dispatched_response_rich if use_rich_renderer else render_dispatched_response
+                                render_disp(dispatched)
+                            except (requests.RequestException, ConnectionError, TimeoutError, ValueError, RuntimeError) as ex:
+                                print()
+                                print("ERROR")
+                                print(ex)
+                                print()
+                        continue
+                    else:
+                        process_command(client, parsed, user_input, conversation, cfg)
+                        continue
                 if isinstance(parsed, LiteralInput):
                     user_input = parsed.text
             except (requests.RequestException, ValueError, RuntimeError) as ex:
