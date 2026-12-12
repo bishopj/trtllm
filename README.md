@@ -611,7 +611,7 @@ When cloning and setting up this repository:
 
 ## 📄 License
 
-See LICENSE file in repository
+Open source - use for any purpose: attribute this project in credits. See LICENSE file in repository
 
 ---
 
