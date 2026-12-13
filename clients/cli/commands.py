@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+import re
+import shlex
 from typing import Literal, Protocol, Optional, Union
 
 
@@ -74,10 +76,15 @@ class SlashCommandParser:
                 return Command("pp_off")
         
         if len(parts) >= 2 and parts[0] == "image":
-            # Format: //image <question> <image_path>
-            # Question can be "What is this?" and path can be "photo.jpg"
-            # We need to find where question ends and path begins
-            # Heuristic: last space-separated token is likely the path
+            separator = re.search(r"(?<!\S)--(?=\s|$)", parts[1])
+            if separator:
+                question = parts[1][:separator.start()].strip()
+                paths = shlex.split(parts[1][separator.end():])
+                if not paths or any(not path for path in paths):
+                    raise ValueError("At least one image path is required after --.")
+                return Command("image", question, {"paths": paths})
+
+            # Preserve the original single-image syntax.
             remaining = parts[1].split()
             if len(remaining) >= 2:
                 image_path = remaining[-1]

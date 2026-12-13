@@ -16,6 +16,12 @@ from pathlib import Path
 import json
 import sys
 import os
+import copy
+import base64
+import tempfile
+from contextlib import redirect_stdout
+from io import StringIO
+from types import SimpleNamespace
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -81,6 +87,19 @@ class TestImageCommandParsing(unittest.TestCase):
         self.assertIsInstance(result, Command)
         self.assertEqual(result.action, "image")
         self.assertEqual(result.extra["path"], "image.jpg")
+
+    def test_explicit_separator_parses_quoted_image_paths(self):
+        result = self.parser.parse(
+            """//image What's different? -- "./first  image.png" './second,image.jpg'"""
+        )
+        self.assertEqual(result.argument, "What's different?")
+        self.assertEqual(result.extra["paths"], ["./first  image.png", "./second,image.jpg"])
+
+    def test_explicit_separator_requires_valid_paths(self):
+        self.assertEqual(self.parser.parse("//image -- one.png").argument, "")
+        for text in ("//image compare --", '//image compare -- ""', '//image compare -- "unfinished'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                self.parser.parse(text)
     
     def test_non_image_command_rejected(self):
         """Non-image slash commands still work."""
@@ -336,6 +355,161 @@ class TestImageCommandEdgeCases(unittest.TestCase):
             self.assertEqual(result["image_path"], temp_path)
         finally:
             os.unlink(temp_path)
+
+
+class TestPromptFileCommands(unittest.TestCase):
+    def test_multiple_images_respect_history_retention_setting(self):
+        from PIL import Image
+        from conversation import Conversation
+
+        with tempfile.TemporaryDirectory() as directory:
+            image = str(Path(directory) / "image.png")
+            Image.new("RGB", (2, 2)).save(image)
+            conversation = Conversation(keep_history_images=True)
+            conversation.add_user_images("Compare", [image, image])
+            conversation.add_user("Follow up")
+            self.assertEqual(
+                [block["type"] for block in conversation.messages[0]["content"]],
+                ["text", "image_url", "image_url"],
+            )
+
+    def test_multiple_images_sent_together_and_compacted_afterwards(self):
+        from PIL import Image
+        from trtllm_client import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first  image.png"
+            second = Path(directory) / "second,image.png"
+            Image.new("RGB", (2, 2), "red").save(first)
+            Image.new("RGB", (2, 2), "blue").save(second)
+            prompts = Path(directory) / "prompts.json"
+            tools = [{"type": "function", "function": {"name": "inspect"}}]
+            prompts.write_text(json.dumps([
+                {"prompt": f'//image Before -- "{first}"'},
+                {"prompt": f'//image Compare -- "{first}" "{second}"', "tools": tools},
+                {"prompt": f'//image Invalid -- "{first}" "{directory}/missing.png"'},
+                {"prompt": "Continue"},
+            ]))
+            cfg = SimpleNamespace(
+                keep_history_images=False, use_rich=False, endpoint="http://localhost:9001/v1/chat/completions",
+                user_id="test", data_dir=directory, model="test", temperature=0, max_tokens=10, timeout=1,
+            )
+            response = Mock()
+            response.json.return_value = {
+                "choices": [{"message": {"content": "answer"}, "finish_reason": "stop"}]
+            }
+            output = StringIO()
+            with patch("sys.argv", ["trtllm_client.py", "--prompts", str(prompts)]), \
+                 patch("trtllm_client.Config", return_value=cfg), \
+                 patch("client.load_user_id", return_value="test"), \
+                 patch("client.TRTLLMClient.start_conversation"), \
+                 patch("client.TRTLLMClient.control", return_value={}), \
+                 patch("client.requests.post", return_value=response) as post, \
+                 patch("trtllm_client.banner"), \
+                 patch("trtllm_client.render_dispatched_response"), \
+                 redirect_stdout(output):
+                main()
+
+            self.assertEqual(post.call_count, 3)
+            payload = post.call_args_list[1].kwargs["json"]
+            self.assertEqual(payload["tools"], tools)
+            self.assertEqual(payload["messages"][0]["content"][1]["text"], "[image: first  image.png]")
+            content = payload["messages"][-1]["content"]
+            self.assertEqual(content[0], {"type": "text", "text": "Compare"})
+            self.assertEqual([block["type"] for block in content], ["text", "image_url", "image_url"])
+            for block, path in zip(content[1:], (first, second)):
+                self.assertEqual(base64.b64decode(block["image_url"]["url"].split(",", 1)[1]), path.read_bytes())
+                self.assertNotIn("name", block)
+            next_payload = post.call_args_list[2].kwargs["json"]
+            self.assertEqual(
+                [block["text"] for block in next_payload["messages"][2]["content"][1:]],
+                ["[image: first  image.png]", "[image: second,image.png]"],
+            )
+            self.assertIn("Image validation failed", output.getvalue())
+
+    def test_batch_commands_images_tools_and_errors(self):
+        from PIL import Image
+        from response_handler import LLMResponse, ToolCall
+        from trtllm_client import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "image.png"
+            Image.new("RGB", (2, 2)).save(image)
+            prompts = Path(directory) / "prompts.json"
+            tools = [{"type": "function", "function": {"name": "inspect"}}]
+            prompts.write_text(json.dumps([
+                {"prompt": "Hello"},
+                {"prompt": f"//image Describe this {image}", "tools": tools},
+                {"prompt": "//status"},
+                {"prompt": "//image missing.png"},
+                {"prompt": "////image literal"},
+                {"prompt": "quit"},
+            ]))
+            sent = []
+            tool_call = ToolCall("call-1", "inspect", {})
+            responses = iter([
+                LLMResponse("hello", "stop", []),
+                LLMResponse("", "tool_calls", [tool_call]),
+                LLMResponse("literal", "stop", []),
+                LLMResponse("quit", "stop", []),
+            ])
+            client = Mock()
+            client.control.return_value = {"status": "ok"}
+
+            def chat(messages, tools=None):
+                sent.append((copy.deepcopy(messages), tools))
+                return next(responses)
+
+            client.chat.side_effect = chat
+            cfg = SimpleNamespace(keep_history_images=False, use_rich=False)
+            output = StringIO()
+            with patch("sys.argv", ["trtllm_client.py", "--prompts", str(prompts)]), \
+                 patch("trtllm_client.Config", return_value=cfg), \
+                 patch("trtllm_client.TRTLLMClient", return_value=client), \
+                 patch("trtllm_client.banner"), \
+                 patch("trtllm_client.render_dispatched_response"), \
+                 patch("trtllm_client.show_tool_call_request") as show_tools, \
+                 redirect_stdout(output):
+                main()
+
+            self.assertEqual(len(sent), 4)
+            self.assertEqual(sent[0][0][-1]["content"], "Hello")
+            image_content = sent[1][0][-1]["content"]
+            self.assertEqual(image_content[0], {"type": "text", "text": "Describe this"})
+            self.assertTrue(image_content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+            self.assertEqual(sent[1][1], tools)
+            self.assertEqual(sent[2][0][-1]["content"], "//image literal")
+            self.assertEqual(sent[3][0][-1]["content"], "quit")
+            self.assertEqual(sent[2][0][2]["content"][1]["text"], "[image: image.png]")
+            show_tools.assert_called_once_with([tool_call], "")
+            self.assertIn("Image validation failed", output.getvalue())
+            self.assertTrue(any(call.args[:2] == ("GET", "/status") for call in client.control.call_args_list))
+
+    def test_interactive_image_still_sends_multimodal_message(self):
+        from PIL import Image
+        from response_handler import LLMResponse
+        from trtllm_client import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            image = Path(directory) / "image.png"
+            Image.new("RGB", (2, 2)).save(image)
+            client = Mock()
+            client.chat.return_value = LLMResponse("answer", "stop", [])
+            cfg = SimpleNamespace(keep_history_images=False, use_rich=False)
+            with patch("sys.argv", ["trtllm_client.py"]), \
+                 patch("builtins.input", side_effect=[f"//image Describe {image}", "quit"]), \
+                 patch("trtllm_client.Config", return_value=cfg), \
+                 patch("trtllm_client.TRTLLMClient", return_value=client), \
+                 patch("trtllm_client.banner"), \
+                 patch("trtllm_client.render_dispatched_response"), \
+                 redirect_stdout(StringIO()):
+                main()
+
+            client.chat.assert_called_once()
+            content = client.chat.call_args.args[0][0]["content"]
+            self.assertEqual(content[0]["text"], "Describe")
+            self.assertEqual(content[1]["type"], "image_url")
+            self.assertIsNone(client.chat.call_args.kwargs["tools"])
 
 
 if __name__ == "__main__":

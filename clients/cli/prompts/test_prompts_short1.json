@@ -1,0 +1,18 @@
+[
+  {
+    "prompt": "Solve for x in the equation x + 5 = 10",
+    "category": "basic"
+  },
+  {
+    "prompt": "What is 2+2?",
+    "category": "basic"
+  },
+  {
+    "prompt": "//image What is in this picture? ./photo2.jpeg",
+    "category": "general"
+  },
+  {
+    "prompt": "//image Describe this picture? ./photo1.webp",
+    "category": "general"
+  }
+]

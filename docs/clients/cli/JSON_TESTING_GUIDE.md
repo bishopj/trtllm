@@ -28,6 +28,34 @@ python trtllm_client.py --prompts test_prompts_example.json
 
 Reads prompts from JSON file and processes them sequentially.
 
+### Image prompts
+
+The same image commands work interactively and in prompt files:
+
+```text
+//image Describe this picture ./photo1.webp
+//image Compare these pictures -- "./photo1.webp" "./photo2.jpeg"
+```
+
+In the second form, `--` separates the question from one or more
+space-separated paths. Quote paths containing spaces; commas are part of a path,
+not separators. The question is optional. Paths are relative to the client's
+working directory. Supported formats are JPG, JPEG, PNG, GIF, and WebP.
+
+For example, a JSON prompt containing quoted paths must escape the quotes:
+
+```json
+[
+  {"prompt": "//image Compare these pictures -- \"./photo1.webp\" \"./photo2.jpeg\""}
+]
+```
+
+All specified images are sent together in the current turn. By default, images
+from previous turns are replaced by text placeholders; resend an image in a
+later turn if the model needs to inspect it again. `//history-images on` opts
+into resending earlier images. The server applies the model's per-request image
+limit to all images sent, including any retained history images.
+
 ## JSON File Format
 
 ### Format 1: Simple Array of Strings

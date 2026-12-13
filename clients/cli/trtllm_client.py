@@ -8,6 +8,7 @@ Interactive TRT-LLM test harness.
 
 import argparse
 import json
+import re
 import unicodedata
 from pathlib import Path
 from typing import Optional
@@ -20,7 +21,7 @@ from conversation import Conversation
 from renderer import render_response, render_dispatched_response
 from response_handler import parse_response, dispatch_response
 from tool_display import show_tool_call_request, show_tool_call_summary
-from image_utils import validate_image_file, get_image_dimensions
+from image_utils import ImageProcessingError, ImageValidationError, validate_image_file, get_image_dimensions
 from chat_session import start_new_chat, set_history_images
 
 # Import Rich renderers if available
@@ -76,32 +77,36 @@ def handle_command(client: TRTLLMClient, command: Command, conversation: Optiona
     elif command.action == "image":
         if not conversation:
             raise ValueError("image command requires conversation context")
-        # Handle image command: //image <question> <image_path>
         question = command.argument or ""
-        image_path = command.extra.get("path", "") if command.extra else ""
-        
-        if not image_path:
-            raise ValueError("Image path is required. Format: //image <question> <image_path>")
-        
-        # Validate the image file
+        extra = command.extra or {}
+        image_paths = extra.get("paths") or ([extra["path"]] if extra.get("path") else [])
+        if not image_paths:
+            raise ValueError("Image path is required. Format: //image <question> -- <path> [<path> ...]")
+
         try:
-            validate_image_file(image_path)
-        except Exception as e:
+            for image_path in image_paths:
+                validate_image_file(image_path)
+        except ImageValidationError as e:
             raise ValueError(f"Image validation failed: {e}")
-        
-        # Get image metadata
+
         try:
-            width, height = get_image_dimensions(image_path)
-            file_size = Path(image_path).stat().st_size
+            images = []
+            for image_path in image_paths:
+                width, height = get_image_dimensions(image_path)
+                images.append({
+                    "image_path": image_path,
+                    "width": width,
+                    "height": height,
+                    "size_bytes": Path(image_path).stat().st_size,
+                })
             result = {
                 "status": "image_command",
                 "question": question,
-                "image_path": image_path,
-                "width": width,
-                "height": height,
-                "size_bytes": file_size
+                "images": images,
             }
-        except Exception as e:
+            if len(images) == 1:
+                result.update(images[0])
+        except (ImageValidationError, ImageProcessingError, OSError) as e:
             raise ValueError(f"Failed to get image metadata: {e}")
     else:
         raise ValueError("Unsupported command.")
@@ -162,7 +167,9 @@ def banner(cfg):
     print("  //admin template NAME         - Set admin template")
     print("  //admin log-level LEVEL       - Set log level")
     print("  //tool_result CALL_ID RESULT  - Add tool result to conversation (for testing tool calls)")
-    print("  //image <question> <path>     - Ask a question about an image")
+    print("  //image <question> <path>     - Ask a question about one image")
+    print("  //image <question> -- <paths> - Ask about one or more images (quote paths with spaces)")
+    print("                                  Formats: jpg, jpeg, png, gif, webp")
     print("  //new-chat                    - Close this conversation and start a new one")
     print("  //history-images on|off       - Resend images from earlier turns (default: off, text placeholder)")
     print("  //pp on                       - Enable Rich formatting (pretty-print)")
@@ -186,6 +193,10 @@ def sanitize_input(text: str) -> str:
         if unicodedata.category(c) not in ("Cc", "Cf")
     )
     
+    # Preserve whitespace in quoted image paths after the explicit separator.
+    if re.match(r"^//image\s", text) and re.search(r"(?<!\S)--(?=\s|$)", text):
+        return text.strip()
+
     # Normalize whitespace: collapse multiple spaces/tabs, preserve newlines
     lines = text.split("\n")
     lines = [" ".join(line.split()) for line in lines]
@@ -358,57 +369,29 @@ JSON file format (with tool calling):
         if interactive and user_input.lower() in ["quit", "exit"]:
             break
 
-        if interactive:
-            try:
-                parsed = command_parser.parse(user_input)
-                if isinstance(parsed, Command):
-                    if parsed.action == "image":
-                        # Handle image command specially
-                        image_result = process_command(client, parsed, user_input, conversation, cfg)
-                        if image_result:
-                            # Display image metadata
-                            print(f"Image: {image_result['image_path']}")
-                            print(f"  Dimensions: {image_result['width']}x{image_result['height']}")
-                            print(f"  Size: {image_result['size_bytes'] / 1024:.1f} KB")
-                            if image_result['question']:
-                                print(f"  Question: {image_result['question']}")
-                            print()
-                            
-                            # Build multimodal message and add to conversation
-                            conversation.add_user_image(
-                                image_result['question'],
-                                image_result['image_path']
-                            )
-                            
-                            # Send multimodal message
-                            try:
-                                llm_response = client.chat(
-                                    conversation.get_messages(),
-                                    tools=None
-                                )
-                                conversation.add_assistant(llm_response)
-                                
-                                # Render response
-                                dispatched = dispatch_response(llm_response)
-                                use_rich_renderer = cfg.use_rich and RICH_AVAILABLE
-                                render_disp = render_dispatched_response_rich if use_rich_renderer else render_dispatched_response
-                                render_disp(dispatched)
-                            except (requests.RequestException, ConnectionError, TimeoutError, ValueError, RuntimeError) as ex:
-                                print()
-                                print("ERROR")
-                                print(ex)
-                                print()
-                        continue
-                    else:
-                        process_command(client, parsed, user_input, conversation, cfg)
-                        continue
+        try:
+            parsed = command_parser.parse(user_input)
+            if isinstance(parsed, Command):
+                result = process_command(client, parsed, user_input, conversation, cfg)
+                if parsed.action != "image" or not result:
+                    continue
+                for image in result['images']:
+                    print(f"Image: {image['image_path']}")
+                    print(f"  Dimensions: {image['width']}x{image['height']}")
+                    print(f"  Size: {image['size_bytes'] / 1024:.1f} KB")
+                if result['question']:
+                    print(f"  Question: {result['question']}")
+                print()
+                conversation.add_user_images(
+                    result['question'], [image['image_path'] for image in result['images']]
+                )
+            else:
                 if isinstance(parsed, LiteralInput):
                     user_input = parsed.text
-            except (requests.RequestException, ValueError, RuntimeError) as ex:
-                print(f"ERROR: {ex}")
-                continue
-
-        conversation.add_user(user_input)
+                conversation.add_user(user_input)
+        except (requests.RequestException, ValueError, RuntimeError, ImageValidationError, ImageProcessingError) as ex:
+            print(f"ERROR: {ex}")
+            continue
 
         try:
 

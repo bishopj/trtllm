@@ -90,5 +90,13 @@
         }
       }
     ]
+  },
+  {
+    "prompt": "//image What is in this picture? ./photo2.jpeg",
+    "category": "general"
+  },
+  {
+    "prompt": "//image Describe this picture? ./photo1.webp",
+    "category": "general"
   }
 ]

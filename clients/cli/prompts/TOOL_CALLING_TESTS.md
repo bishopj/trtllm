@@ -6,6 +6,18 @@ This document describes the tool calling test prompts included in `test_prompts_
 
 The test prompts file includes examples that demonstrate tool calling functionality for reproducible testing. When you run the client with the `--prompts` option, it will execute each prompt in sequence, including those with tool definitions.
 
+Prompt-file entries also support the interactive `//` commands. For example,
+`{"prompt": "//image Describe this picture? ./photo1.webp"}` sends the image
+with the question; an optional `tools` field applies to that request as well.
+Image paths are relative to the client's working directory. To send text
+starting with `//` literally, start it with `////` instead. Commands in prompt
+files execute just as they do interactively, including administrative commands.
+For multiple images, separate the question from space-separated paths with
+`--`, for example `//image Compare these -- "./photo1.webp" "./photo2.jpeg"`.
+In JSON strings, escape the quotation marks around the paths. Earlier images
+are replaced by placeholders by default, so repeat a path when an image must be
+examined again.
+
 ## Usage
 
 ```bash

@@ -68,13 +68,18 @@ class Conversation:
 
     def add_user_image(self, text, image_path):
         """Add a user turn with an image; earlier images are compacted first."""
+        self.add_user_images(text, [image_path])
+
+    def add_user_images(self, text, image_paths):
+        """Add one user turn with multiple images."""
+        images = [make_image_block(path) for path in image_paths]
         self.compact_images()
         self.messages.append(
             {
                 "role": "user",
                 "content": [
                     {"type": "text", "text": text},
-                    make_image_block(image_path),
+                    *images,
                 ]
             }
         )
