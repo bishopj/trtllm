@@ -661,7 +661,9 @@ When cloning and setting up this repository:
 
 ## 📄 License
 
-See LICENSE file in repository
+MIT License
+
+Copyright (c) 2026 Jonathan Bishop
 
 ---
 
@@ -669,4 +671,8 @@ See LICENSE file in repository
 
 For issues, questions, or feature requests, please open an issue on GitHub.
 
+## Ackowledgement
+
+Parts of this project have been built with the assistance of a variety of AI tools including:
+Copilot, Claude (various models), Open AI GPT (various models), Qwen3.8 and others.
 
