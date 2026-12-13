@@ -12,7 +12,10 @@ class Command:
         "tool_result",
         "pp_on",
         "pp_off",
-        "image"
+        "image",
+        "new_chat",
+        "history_images_on",
+        "history_images_off"
     ]
     argument: Optional[str] = None
     extra: Optional[dict] = None
@@ -38,6 +41,12 @@ class SlashCommandParser:
         if parts == ["status"]:
             return Command("status")
         
+        if parts == ["new-chat"]:
+            return Command("new_chat")
+
+        if len(parts) == 2 and parts[0] == "history-images" and parts[1] in ("on", "off"):
+            return Command(f"history_images_{parts[1]}")
+
         if len(parts) >= 2 and parts[0] == "template":
             # Format: //template NAME
             remaining = parts[1].split(maxsplit=1)

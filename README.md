@@ -3,8 +3,8 @@
 A production-ready OpenAI-compatible API server for TensorRT-LLM inference with a conversational CLI client. Designed for efficient deployment on DGXOS/Spark machines with comprehensive tool calling support.
 
 **Current OpenAI Compatibility:** 80% (Phases 1-2 Complete)  
-**Last Updated:** 2026-12-08  
-**Next Phase:** Phase 3A - Web Client (or Phase 3 - Streaming if prioritized)
+**Last Updated:** 2026-12-12
+**Phase 3A:** Multimodal image input implemented; [verification and follow-up](PHASE_3A_CURRENT_STATUS.md)
 
 ---
 
@@ -239,6 +239,51 @@ Server: qwen-3.8b ready
 You: What is the capital of France?
 Assistant: The capital of France is Paris, known for the Eiffel Tower...
 ```
+
+### CLI images and conversations
+
+From the project root, start the interactive client:
+
+```bash
+cd clients/cli
+python3 trtllm_client.py
+```
+
+```text
+> //image What is in this picture? photo2.jpeg
+> What color was its tail?
+> //history-images on
+> //history-images off
+> //new-chat
+```
+
+`//image` sends a local image with the question; the last space-separated
+argument is the image path. Supported extensions are `.jpg`, `.jpeg`, `.png`,
+`.gif`, and `.webp`; the client limit is 20 MB.
+
+By default, when the next user message is added, the client replaces earlier
+image blocks in its in-memory conversation with text such as
+`[image: photo2.jpeg]`. The text of the question and the assistant's answer
+remain in the history. The model cannot re-examine a replaced image; send it
+again if it needs to inspect new details.
+
+Use `//history-images on` to retain and resend earlier images in subsequent
+requests, or `//history-images off` to replace them when the next user message
+is added. An image already replaced by a placeholder cannot be restored by
+turning the option on. Set `TRTLLM_KEEP_HISTORY_IMAGES=true` before starting
+the client to enable resending by default; it defaults to false. Resending
+increases processing and context usage, and the configured server limit counts
+images across the entire request history (currently 8 in `configs/qwen38.yaml`).
+
+`//new-chat` starts a new server conversation and clears the client's current
+message history without restarting the client. It preserves any configured
+system prompt and the image-history setting; it does not delete the previous
+server conversation.
+
+The placeholder policy applies to the **client's in-memory history**, not to
+server persistence: the server records the messages sent in each successful
+conversation request, including image data sent on the original turn. See
+[Data Storage Guide](DATA_STORAGE_GUIDE.md) for storage details.
 
 ### Chat with Tool Definitions
 ```python
@@ -557,12 +602,17 @@ rm data/conversations.db
 
 ## 🚀 Next Steps / Roadmap
 
-### Phase 3A: Web Client (Recommended Next Phase)
-- Browser-based UI for chat interface
-- Reuses existing response_handler and tool_display modules
-- WebSocket or polling for real-time updates
-- Estimated: 20-30 hours
-- Recommended if web interface needed
+### Phase 3A: Multimodal Image Input
+- CLI `//image` command and OpenAI-compatible content blocks
+- Server capability validation and prompt rendering
+- TensorRT-LLM Qwen `multi_modal_data` image inputs
+- SQLite stores message content, including image blocks; separate image metadata
+  fields are not populated by the HTTP server
+- Live text and single-image API smoke tests passed; further verification remains
+
+### Web Client (Optional Future Work)
+- Browser-based chat interface with real-time updates
+- Reuse existing response handling and tool display modules
 
 ### Phase 3: SSE Streaming (Alternative - 🏳️ DEFERRED)
 - Implement `stream: true` parameter support

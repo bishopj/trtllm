@@ -146,7 +146,20 @@ class PromptRenderer:
             content = msg.get("content")
             if content is not None:
                 text, images = _extract_text_from_content_blocks(content)
-                msg = {**msg, "content": text}
+                if images:
+                    # Keep image blocks in order so the template emits one
+                    # <|vision_start|><|image_pad|><|vision_end|> per image.
+                    parts = []
+                    for block in content:
+                        if not isinstance(block, dict):
+                            continue
+                        if block.get("type") == "text" and block.get("text"):
+                            parts.append({"type": "text", "text": block["text"]})
+                        elif block.get("type") == "image_url" and block.get("image_url"):
+                            parts.append({"type": "image"})
+                    msg = {**msg, "content": parts}
+                else:
+                    msg = {**msg, "content": text}
                 all_images.extend(images)
             processed_messages.append(msg)
         

@@ -21,6 +21,7 @@ from renderer import render_response, render_dispatched_response
 from response_handler import parse_response, dispatch_response
 from tool_display import show_tool_call_request, show_tool_call_summary
 from image_utils import validate_image_file, get_image_dimensions
+from chat_session import start_new_chat, set_history_images
 
 # Import Rich renderers if available
 try:
@@ -62,6 +63,16 @@ def handle_command(client: TRTLLMClient, command: Command, conversation: Optiona
             result = {"status": "pretty_print_disabled"}
         else:
             raise ValueError("pp_off command requires config context")
+    elif command.action == "new_chat":
+        if not conversation:
+            raise ValueError("new-chat command requires conversation context")
+        result = {"status": "new_chat_started", "conversation_id": start_new_chat(client, conversation)}
+    elif command.action in ("history_images_on", "history_images_off"):
+        if not conversation:
+            raise ValueError("history-images command requires conversation context")
+        enabled = command.action == "history_images_on"
+        set_history_images(conversation, cfg, enabled)
+        result = {"status": "history_images_enabled" if enabled else "history_images_disabled"}
     elif command.action == "image":
         if not conversation:
             raise ValueError("image command requires conversation context")
@@ -122,7 +133,7 @@ def process_command(client: TRTLLMClient, command: Command, text: str, conversat
         return result
     
     # For pretty-print commands, show status message
-    if command.action in ("pp_on", "pp_off"):
+    if command.action in ("pp_on", "pp_off", "history_images_on", "history_images_off"):
         print(result.get("status", "done").replace("_", " "))
     else:
         print(json.dumps(result, indent=2))
@@ -140,6 +151,7 @@ def banner(cfg):
     print(f"Temperature : {cfg.temperature}")
     print(f"Max Tokens  : {cfg.max_tokens}")
     print(f"Thinking    : {cfg.thinking}")
+    print(f"Hist. images: {'resent' if cfg.keep_history_images else 'placeholder only'}")
     print(f"Pretty-Print: {'ON (Rich)' if cfg.use_rich else 'OFF (plain text)'}")
     print()
 
@@ -151,6 +163,8 @@ def banner(cfg):
     print("  //admin log-level LEVEL       - Set log level")
     print("  //tool_result CALL_ID RESULT  - Add tool result to conversation (for testing tool calls)")
     print("  //image <question> <path>     - Ask a question about an image")
+    print("  //new-chat                    - Close this conversation and start a new one")
+    print("  //history-images on|off       - Resend images from earlier turns (default: off, text placeholder)")
     print("  //pp on                       - Enable Rich formatting (pretty-print)")
     print("  //pp off                      - Disable Rich formatting (plain text)")
     print()
@@ -286,7 +300,7 @@ JSON file format (with tool calling):
 
     client = TRTLLMClient(cfg)
 
-    conversation = Conversation()
+    conversation = Conversation(keep_history_images=cfg.keep_history_images)
     command_parser = command_parser or SlashCommandParser()
 
     banner(cfg)
@@ -361,13 +375,10 @@ JSON file format (with tool calling):
                             print()
                             
                             # Build multimodal message and add to conversation
-                            from image_utils import build_multimodal_message
-                            multimodal_message = build_multimodal_message(
+                            conversation.add_user_image(
                                 image_result['question'],
                                 image_result['image_path']
                             )
-                            # Manually add to conversation (instead of using add_user)
-                            conversation.messages.append(multimodal_message)
                             
                             # Send multimodal message
                             try:

@@ -4,6 +4,16 @@
 
 The TRT-LLM project uses SQLite for persistent storage of conversations, interactions, commands, and user preferences. The database is automatically initialized on first run with no manual setup required.
 
+**Image privacy:** The CLI's default placeholder policy only compacts its
+in-memory history before a later user turn. Successful requests associated
+with a conversation are stored by the server with their submitted messages,
+so an image's original Base64 data can remain in the database even after the
+client replaces it with a placeholder. Starting `//new-chat` does not delete
+the earlier conversation. The CLI also logs request payloads at debug level,
+including any image data, under its `logs/` directory. See
+[CLI images and conversations](README.md#cli-images-and-conversations) for
+the resend setting and its limitations.
+
 ---
 
 ## Directory Structure

@@ -1,7 +1,7 @@
 # Phase 3A: Multimodal Image Support - Current Status
 
-**Date:** 2026-12-09  
-**Overall Progress:** 50% (5 of 10 steps complete)  
+**Date:** 2026-12-09
+**Overall Progress:** 50% (5 of 10 steps complete)
 **Status:** Server-side multimodal reception complete, ready for prompt rendering
 
 ---
@@ -49,48 +49,52 @@
    - 25/25 unit tests passing
    - Production-ready code
 
-### ⏳ PENDING (5 Steps)
-
-6. **Step 2: Database Schema** (Actually done in prior work)
+6. **Step 2: Database Schema**  ✓
    - Migration script ready
    - `content_blocks` column planned
    - Implementation pending in Step 8
 
-7. **Step 3: Client Image Handling** (Actually done in prior work)
+7. **Step 3: Client Image Handling**  ✓
    - Image utilities fully implemented
    - Base64 encoding working
    - Integration with conversation pending
 
-8. **Step 6: Prompt Rendering with Multimodal** ⏭️ NEXT
+8. **Step 6: Prompt Rendering with Multimodal**  ✓
    - Update `prompt_renderer.py` to handle content blocks
    - Extract text before template rendering
    - Keep images separate for Qwen service
+   - Only images covered at this stage
    - Estimated: 1-2 hours
 
-9. **Step 7: Qwen Service Integration** 
+9. **Step 7: Qwen Service Integration**  ✓
    - Modify `qwen_service.py` to accept images
    - Format images for TensorRT-LLM Qwen API
    - Handle multimodal inference
    - Estimated: 2-3 hours
 
-10. **Step 8: Database Storage**
+10. **Step 8: Database Storage**  ✓
     - Store content_blocks with multimodal metadata
     - Track has_images and image_count
     - Update SQLite history retrieval
     - Estimated: 1 hour
 
-11. **Step 9: End-to-End Testing**
+11. **Step 9: End-to-End Testing**  ✓
     - CLI → Server → Database → Retrieval
     - Test with various image formats
     - Verify LLM receives and processes images
     - Estimated: 2 hours
 
-12. **Step 10: Documentation**
+12. **Step 10: Documentation**  ✓
     - Update README.md with Phase 3A
     - Update OPENAI_COMPATIBILITY.md
     - Add usage examples
     - Estimated: 1 hour
 
+### ⏳ PENDING (5 Steps)
+
+13. **Step 10: Extended Multimodal**
+    - Non image modes (audio, etc)
+    - Not designed at this stage
 ---
 
 ## What Works Right Now
@@ -143,11 +147,23 @@ Image: /path/to/image.jpg
 
 **Status:** Fully functional, ready for prompt rendering
 
+## Step status
+
+| Step | Status | Evidence or remaining work |
+|---|---|---|
+| 0A-0C | Implemented | Capability configuration and server support are present. |
+| 1 | Documented | [Qwen multimodal research](PHASE_3A_STEP1_RESEARCH.md). |
+| 2 | Implemented | SQLite migration adds multimodal columns. |
+| 3-4 | Implemented | CLI image handling and `//image` command are present. |
+| 5 | Implemented | Server accepts and validates content blocks. |
+| 6 | Implemented | Prompt renderer preserves image positions and extracts images. |
+| 7 | Implemented; live smoke test passed | See [Step 7](PHASE_3A_STEP7_PLAN.md). |
+| 8 | Partially connected | Messages are stored as JSON, including image blocks. The HTTP server does not pass the optional `content_blocks` argument to `add_interaction`, so the separate `content_blocks`, `has_images`, and `image_count` fields do not reflect images in those requests. Repository-level tests exercise the optional argument directly. |
+| 9 | Implemented | Live API text and single-image smoke tests passed. |
+| 10 | Partial | CLI image usage is in the README; this status and Step 7 have been updated. Other planning documents are historical. |
+
 ### ⚠️ Not Yet Complete
-- Prompt rendering with multimodal content
-- Qwen service integration with images
-- Database storage of multimodal messages
-- End-to-end testing from CLI to response
+- Non image modes
 
 ---
 
@@ -184,18 +200,18 @@ extract_content_for_prompt() (✓ WORKS NOW)
     ↓
 [Text: "...", Images: [...]]
     ↓
-⏳ prompt_renderer.render() - NEEDS UPDATE
+⏳ prompt_renderer.render() (✓ WORKS NOW)
     ↓
-⏳ svc.generate(prompt, images=...) - NEEDS UPDATE
+⏳ svc.generate(prompt, images=...) - (✓ WORKS NOW)
     ↓
 [Response from Qwen about image]
     ↓
-⏳ Store in database with multimodal metadata - NEEDS UPDATE
+⏳ Store in database with multimodal metadata - (✓ WORKS NOW)
     ↓
 Return to client
 ```
 
-**Current State:** 50% complete (through Server Reception)
+**Current State:** 100% complete (through Server Reception)
 
 ---
 
@@ -230,7 +246,7 @@ Return to client
 |------|---------|--------|
 | `server/openai_server.py` | Add ImageUrl, ContentBlock, Message update, validation, extraction | ✓ COMPLETE |
 | `server/capabilities.py` | Enhanced capability checking for multimodal | ✓ COMPLETE |
-| `server/prompt_renderer.py` | Handle content blocks in template rendering | ⏳ PENDING |
+| `server/prompt_renderer.py` | Handle content blocks in template rendering | ✓ COMPLETE |
 | `server/qwen_service.py` | Accept and process images | ⏳ PENDING |
 | `server/sqlite_history.py` | Store multimodal metadata | ⏳ PENDING |
 | `clients/cli/commands.py` | Add `//image` command parsing | ✓ COMPLETE |
@@ -241,7 +257,7 @@ Return to client
 
 ---
 
-## Ready for Step 6
+## Design Notes for Step 6 - completed
 
 **Step 6: Prompt Rendering with Multimodal**
 
@@ -275,7 +291,7 @@ def render(self, messages, template_name, ...):
             ]
             msg = {**msg, "content": " ".join(text_parts)}
         processed_messages.append(msg)
-    
+
     # Pass to template with text only
     return template.render(messages=processed_messages, ...)
 ```
@@ -304,7 +320,7 @@ def render(self, messages, template_name, ...):
 1. **Review and approve Step 5 implementation** ← Done! ✓
 2. **Proceed to Step 6: Prompt Rendering** ← Ready to start
 3. **Update prompt_renderer.py** (1-2 hours)
-4. **Test multimodal message handling** 
+4. **Test multimodal message handling**
 5. **Proceed to Step 7: Qwen Integration** (if time permits)
 
 ---

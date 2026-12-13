@@ -25,10 +25,10 @@ model:
     multimodal:
       enabled: true
       type: "vision"
-      description: "Single image analysis (Qwen 3.8B multimodal)"
+      description: "Image analysis (Qwen 3.8B multimodal); limit counts images in the whole conversation history"
       image_formats: ["jpeg", "png", "webp", "gif"]
       max_image_size_mb: 20
-      max_images_per_request: 1
+      max_images_per_request: 8
 
 runtime:
   max_batch_size: 8

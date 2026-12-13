@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 from logger_config import get_logger
 from identity import load_user_id
 from response_handler import LLMResponse
+from history_images import strip_client_metadata
 
 logger = get_logger(__name__)
 
@@ -66,7 +67,7 @@ class TRTLLMClient:
         for msg in messages:
             payload_msg = {
                 "role": msg["role"],
-                "content": msg.get("content", ""),
+                "content": strip_client_metadata(msg.get("content", "")),
             }
             
             # For tool role messages, include tool_call_id

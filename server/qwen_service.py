@@ -171,36 +171,15 @@ class QwenService:
         # Format images for Qwen if provided
         formatted_images = _format_images_for_qwen(images) if images else []
         
-        # Try to pass images to Qwen if available
         if formatted_images:
-            try:
-                # TensorRT-LLM Qwen may accept images parameter
-                logger.info(f"Generating with {len(formatted_images)} image(s)")
-                result = self.llm.generate(
-                    prompt,
-                    sampling_params=params,
-                    images=formatted_images,  # Try passing images
-                )
-            except TypeError as e:
-                # If Qwen doesn't accept images parameter, fall back to text-only
-                logger.warning(f"Qwen does not accept images parameter (TypeError: {e}), using text-only prompt")
-                result = self.llm.generate(
-                    prompt,
-                    sampling_params=params,
-                )
-            except Exception as e:
-                # Any other error, also fall back
-                logger.error(f"Error generating with images: {e}, falling back to text-only")
-                result = self.llm.generate(
-                    prompt,
-                    sampling_params=params,
-                )
+            logger.info(f"Generating with {len(formatted_images)} image(s)")
+            inputs = {
+                "prompt": prompt,
+                "multi_modal_data": {"image": formatted_images},
+            }
         else:
-            # No images, standard text-only generation
-            result = self.llm.generate(
-                prompt,
-                sampling_params=params
-            )
+            inputs = prompt
+        result = self.llm.generate(inputs, sampling_params=params)
 
         if isinstance(result, list):
             result = result[0]

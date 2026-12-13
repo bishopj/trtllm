@@ -582,13 +582,21 @@ def create_app(
 
         if conversation_id is not None:
             try:
+                messages_dicts = [m.model_dump() for m in req.messages]
+                content_blocks = [
+                    block
+                    for message in messages_dicts
+                    if isinstance(message.get("content"), list)
+                    for block in message["content"]
+                ]
                 request.app.state.history.add_interaction(
-                    user_id, conversation_id, [m.model_dump() for m in req.messages], response_text,
+                    user_id, conversation_id, messages_dicts, response_text,
                     {
                         "model": model_cfg["name"], "template": template_name,
                         "generation": sampling_settings, "enable_thinking": enable_thinking,
                         "reasoning_effort": reasoning_effort, "template_effort": template_effort,
                     },
+                    content_blocks=content_blocks or None,
                 )
             except ConversationNotFound:
                 raise HTTPException(404, "Conversation not found.") from None

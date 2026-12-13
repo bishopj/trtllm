@@ -6,6 +6,8 @@ Conversation state management.
 
 import re
 
+from history_images import compact_history_images, make_image_block
+
 
 def repair_thinking_block(text):
     """
@@ -45,9 +47,10 @@ def repair_thinking_block(text):
 
 class Conversation:
 
-    def __init__(self, system_prompt=None):
+    def __init__(self, system_prompt=None, keep_history_images=False):
 
         self.system_prompt = system_prompt
+        self.keep_history_images = keep_history_images
 
         self.messages = []
 
@@ -59,7 +62,26 @@ class Conversation:
                 }
             )
 
+    def compact_images(self):
+        """Convert images in past turns to their stored form."""
+        compact_history_images(self.messages, self.keep_history_images)
+
+    def add_user_image(self, text, image_path):
+        """Add a user turn with an image; earlier images are compacted first."""
+        self.compact_images()
+        self.messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": text},
+                    make_image_block(image_path),
+                ]
+            }
+        )
+
     def add_user(self, text):
+
+        self.compact_images()
 
         self.messages.append(
             {

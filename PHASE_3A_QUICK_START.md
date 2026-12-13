@@ -1,5 +1,10 @@
 # Phase 3A: Multimodal Image Support - Quick Start Guide
 
+> This is a historical implementation plan. For current CLI image and
+> conversation commands, see [CLI images and conversations](README.md#cli-images-and-conversations).
+> For the reviewed implementation and verification status, see
+> [Phase 3A current status](PHASE_3A_CURRENT_STATUS.md).
+
 **Purpose**: Fast-track guide to begin Phase 3A implementation  
 **Time to Read**: 10 minutes  
 **Prerequisite**: Read MULTIMODAL_DESIGN.md first (30 minutes)
@@ -22,113 +27,113 @@ Assistant: [Response about the image]
 ## 📋 Implementation Order
 
 ### Step 0A: Capability Management - YAML Schema (1.5 hours)
-- [ ] Design capability flags in `config.yaml`
-- [ ] Add capabilities section for Qwen 3.8B model
-- [ ] Document text, tool_calling, multimodal capabilities
-- [ ] Create schema validation for capabilities
-- [ ] **Files**: config.yaml (modify), server/config.py (new validation)
+- [x] Design capability flags in `config.yaml`
+- [x] Add capabilities section for Qwen 3.8B model
+- [x] Document text, tool_calling, multimodal capabilities
+- [x] Create schema validation for capabilities
+- [x] **Files**: config.yaml (modify), server/config.py (new validation)
 
 ### Step 0B: Capability Management - Server Integration (3-4 hours)
-- [ ] Create `server/capabilities.py`
+- [x] Create `server/capabilities.py`
   - `load_capabilities(model_config)` - Load from YAML
   - `check_request_capability(request, capabilities)` - Validate request
   - `UnsupportedCapabilityError` - Custom exception
-- [ ] Update `server/openai_server.py`
+- [x] Update `server/openai_server.py`
   - Add capability check before processing
   - Return OpenAI-compatible error if unsupported
   - Log capability checks
-- [ ] Update `/v1/models` endpoint to report capabilities
-- [ ] Add unit tests for capability checking
-- [ ] **Files**: server/capabilities.py (new), server/openai_server.py (modify)
+- [x] Update `/v1/models` endpoint to report capabilities
+- [x] Add unit tests for capability checking
+- [x] **Files**: server/capabilities.py (new), server/openai_server.py (modify)
 
 ### Step 1: Research (2 hours)
-- [ ] Find Qwen 3.8B image input documentation
-- [ ] Identify TensorRT-LLM Qwen multimodal API
-- [ ] Determine image format (Base64 URLs? File paths?)
-- [ ] Check token limit for images
-- [ ] **Document findings in MULTIMODAL_DESIGN.md**
+- [x] Find Qwen 3.8B image input documentation
+- [x] Identify TensorRT-LLM Qwen multimodal API
+- [x] Determine image format (Base64 URLs? File paths?)
+- [x] Check token limit for images
+- [x] **Document findings in MULTIMODAL_DESIGN.md**
 
 ### Step 2: Database (3 hours)
-- [ ] Create migration script for new columns
-- [ ] Add `content_blocks` JSON column
-- [ ] Add `has_images` boolean flag
-- [ ] Add `image_count` integer
-- [ ] Update Message model in sqlite_history.py
-- [ ] Test migration on dev database
+- [x] Create migration script for new columns
+- [x] Add `content_blocks` JSON column
+- [x] Add `has_images` boolean flag
+- [x] Add `image_count` integer
+- [x] Update Message model in sqlite_history.py
+- [x] Test migration on dev database
 
 ### Step 3: Client Image Handling (5 hours)
-- [ ] Create `clients/cli/image_utils.py`
+- [x] Create `clients/cli/image_utils.py`
   - `image_to_base64(filepath)` - Encode image
   - `get_image_dimensions(filepath)` - Get size
   - `validate_image(filepath)` - Check validity
   - `get_mime_type(filepath)` - Detect MIME type
-- [ ] Update `clients/cli/conversation.py`
+- [x] Update `clients/cli/conversation.py`
   - Add `add_image_message(text, image_path)` method
   - Store content_blocks format
-- [ ] Update `clients/cli/client.py`
+- [x] Update `clients/cli/client.py`
   - Add `chat_with_image(text, image_path)` method
   - Handle content as array in request
-- [ ] Test with sample image
+- [x] Test with sample image
 
 ### Step 4: CLI Command (3 hours)
-- [ ] Update `clients/cli/trtllm_client.py`
+- [x] Update `clients/cli/trtllm_client.py`
   - Add `//image <text> <image_path>` command
   - Parse command arguments
   - Call chat_with_image()
   - Display response
-- [ ] Update help text
-- [ ] Test interactively
+- [x] Update help text
+- [x] Test interactively
 
 ### Step 5: Server Reception (4 hours)
-- [ ] Update `server/openai_server.py`
+- [x] Update `server/openai_server.py`
   - Accept `message.content` as array
   - Validate multimodal format
   - Extract images and text
   - Store content_blocks
-- [ ] Add validation function `validate_multimodal_content()`
-- [ ] Test with curl
+- [x] Add validation function `validate_multimodal_content()`
+- [x] Test with curl
 
 ### Step 6: Prompt Rendering (3 hours)
-- [ ] Update `server/prompt_renderer.py`
+- [x] Update `server/prompt_renderer.py`
   - Handle content_blocks format
   - Extract text parts
   - Return images separately
   - Build prompt with images
-- [ ] Add `extract_images_from_content()` function
-- [ ] Test with sample content
+- [x] Add `extract_images_from_content()` function
+- [x] Test with sample content
 
 ### Step 7: Qwen Integration (5-8 hours) ⚠️ VARIABLE
-- [ ] Update `server/qwen_service.py`
+- [x] Update `server/qwen_service.py`
   - Add image support to generate()
   - Format images for Qwen API
   - Handle image responses
   - **This step depends on Qwen/TRT-LLM API** - May need adjustment
-- [ ] Test with real Qwen call
-- [ ] Handle edge cases
+- [x] Test with real Qwen call
+- [x] Handle edge cases
 
 ### Step 8: Database Storage (2 hours)
-- [ ] Update `server/sqlite_history.py`
+- [x] Update `server/sqlite_history.py`
   - Store content_blocks in database
   - Track image metadata
   - Set has_images flag
   - Count images
-- [ ] Test storage and retrieval
+- [x] Test storage and retrieval
 
 ### Step 9: Testing (5 hours)
-- [ ] Unit tests for image utilities
-- [ ] Unit tests for content block parsing
-- [ ] Unit tests for capability checking
-- [ ] Integration test: CLI to server
-- [ ] Test backward compatibility
-- [ ] Test with various image formats/sizes
-- [ ] Test unsupported capability rejection
+- [x] Unit tests for image utilities
+- [x] Unit tests for content block parsing
+- [x] Unit tests for capability checking
+- [x] Integration test: CLI to server
+- [x] Test backward compatibility
+- [x] Test with various image formats/sizes
+- [x] Test unsupported capability rejection
 
 ### Step 10: Documentation (2 hours)
-- [ ] Update README.md with Phase 3A info
-- [ ] Add image examples to usage section
-- [ ] Document capability management system
-- [ ] Update OPENAI_COMPATIBILITY.md
-- [ ] Add Phase 3A tests to test suite
+- [x] Update README.md with Phase 3A info
+- [x] Add image examples to usage section
+- [x] Document capability management system
+- [x] Update OPENAI_COMPATIBILITY.md
+- [x] Add Phase 3A tests to test suite
 
 ---
 
@@ -311,7 +316,7 @@ curl -X POST http://localhost:8000/v1/chat/completions \
 
 ---
 
-## 📁 Files to Modify/Create
+## 📁 Files to Modify/Create (Done)
 
 ### Create New
 - `clients/cli/image_utils.py` - Image handling utilities
@@ -398,11 +403,8 @@ curl -X POST http://localhost:8000/v1/chat/completions \
 
 ## ✨ Next Steps Right Now
 
-1. **Read MULTIMODAL_DESIGN.md** (30 min)
-2. **Do Step 1 Research** (2h) - Qwen image API
-3. **Report findings** - Update design doc with actual Qwen API
-4. **Begin Step 2** - Database migration
-
+1. Investigate non image multimodal support - qwen
+2. Investigate GGUF adaptation
 ---
 
-**Start now. Phase 3A is the highest priority next step. Good luck! 🚀**
+**Base project complete**

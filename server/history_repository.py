@@ -14,6 +14,7 @@ class HistoryRepository(Protocol):
     def add_interaction(
         self, user_id: str, conversation_id: str, messages: list[dict[str, Any]],
         response: str, metadata: dict[str, Any],
+        content_blocks: list[dict[str, Any]] | None = None,
     ) -> None: ...
     def add_command(
         self, user_id: str, conversation_id: str | None, command: str, outcome: str,
